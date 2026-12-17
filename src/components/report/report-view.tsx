@@ -158,9 +158,71 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
           </section>
         )}
 
+        {/* 4b Market & visibility */}
+        {report.market && (report.market.maps?.found || report.market.localCompetitors?.length || report.market.aiVisibility || report.market.social?.length) && (
+          <section id="market" className="scroll-mt-20">
+            <SectionHead n={5} title="Market & visibility" sub="Local presence, reviews, competitors, social channels and how discoverable the business is to AI search." />
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <Card className="p-5">
+                <div className="eyebrow mb-3">Local presence</div>
+                {report.market.maps?.found ? (
+                  <dl className="space-y-1.5 text-[13px]">
+                    <div className="flex justify-between gap-3"><dt className="text-muted">Google listing</dt><dd className="text-right">{report.market.maps.name ?? "found"}</dd></div>
+                    {report.market.maps.rating !== undefined && <div className="flex justify-between gap-3"><dt className="text-muted">Rating</dt><dd className="tabular-nums">{report.market.maps.rating} ({report.market.maps.reviewCount ?? 0} reviews)</dd></div>}
+                    {report.market.maps.categories?.length ? <div className="flex justify-between gap-3"><dt className="text-muted">Category</dt><dd className="text-right">{report.market.maps.categories.join(", ")}</dd></div> : null}
+                    {report.market.maps.address && <div className="flex justify-between gap-3"><dt className="text-muted">Address</dt><dd className="text-right">{report.market.maps.address}</dd></div>}
+                  </dl>
+                ) : (
+                  <p className="text-[13px] text-muted">No verified Google Maps listing was found - claimed listings and local SEO would be the first fix.</p>
+                )}
+                {report.market.social?.length ? (
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {report.market.social.map((s) => <Badge key={s.platform} tone="forest">{s.platform}</Badge>)}
+                  </div>
+                ) : null}
+              </Card>
+              <Card className="p-5">
+                <div className="eyebrow mb-3">AI search visibility</div>
+                {report.market.aiVisibility ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={report.market.aiVisibility.verdict === "open" ? "leaf" : report.market.aiVisibility.verdict === "blocked" ? "rust" : "amber"}>
+                        {report.market.aiVisibility.verdict}
+                      </Badge>
+                      <Badge tone={report.market.aiVisibility.llmsTxt ? "leaf" : "neutral"}>llms.txt {report.market.aiVisibility.llmsTxt ? "present" : "absent"}</Badge>
+                    </div>
+                    {report.market.aiVisibility.blocked.length > 0 && (
+                      <p className="mt-3 text-[13px] leading-relaxed text-muted">
+                        Blocked for: <span className="text-charcoal">{report.market.aiVisibility.blocked.join(", ")}</span>. If you want to be recommended by AI assistants, these need to be allowed in robots.txt.
+                      </p>
+                    )}
+                    {report.market.aiVisibility.blocked.length === 0 && <p className="mt-3 text-[13px] leading-relaxed text-muted">All main AI crawlers are allowed. Content is accessible for AI search.</p>}
+                  </>
+                ) : (
+                  <p className="text-[13px] text-muted">No website to evaluate for AI crawler access.</p>
+                )}
+              </Card>
+            </div>
+            {report.market.localCompetitors && report.market.localCompetitors.length > 0 && (
+              <Card className="mt-4 overflow-hidden">
+                <div className="border-b border-line px-5 py-3"><div className="eyebrow">Nearby competitors (OpenStreetMap)</div></div>
+                <ul className="divide-y divide-line">
+                  {report.market.localCompetitors.map((c) => (
+                    <li key={c.name} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-[13px]">
+                      <span className="font-medium text-charcoal">{c.name}</span>
+                      <span className="text-right text-[12px] text-muted">{c.reason}</span>
+                      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="font-mono text-[10px] text-leaf-ink hover:underline">{new URL(c.url).hostname}</a>}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </section>
+        )}
+
         {/* 5 Specialists */}
         <section id="specialists" className="scroll-mt-20">
-          <SectionHead n={5} title="Five specialist assessments" sub="Each specialist read the same research dossier and assessed one area independently." />
+          <SectionHead n={6} title="Five specialist assessments" sub="Each specialist read the same research dossier and assessed one area independently." />
           <div className="mt-4 space-y-3">
             {Object.entries(report.specialists).map(([id, s]) => {
               const meta = SPECIALIST_META[id] ?? { name: id, job: "", tone: "#5f6a61" };
@@ -205,7 +267,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* 6 Opportunities */}
         <section id="opportunities" className="scroll-mt-20">
-          <SectionHead n={6} title="Opportunities, prioritised" sub="Ordered by impact, then by effort. Each one is tied to a specialist and a financial estimate where the data allows it." />
+          <SectionHead n={7} title="Opportunities, prioritised" sub="Ordered by impact, then by effort. Each one is tied to a specialist and a financial estimate where the data allows it." />
           <ol className="mt-4 space-y-2.5">
             {report.opportunities.slice(0, 20).map((o, i) => (
               <li key={o.id} className="rounded-[var(--radius-card)] border border-line bg-paper px-5 py-4">
@@ -229,7 +291,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* 7 Strategy */}
         <section id="strategy" className="scroll-mt-20">
-          <SectionHead n={7} title="The combined strategy" sub="Where the specialists reinforce each other - and where they should not all be used." />
+          <SectionHead n={8} title="The combined strategy" sub="Where the specialists reinforce each other - and where they should not all be used." />
           <div className="mt-4 grid gap-4 md:grid-cols-3">
             <Card className="p-5 md:col-span-2">
               <div className="eyebrow mb-3">Sequencing</div>
@@ -288,7 +350,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* 8 Finance */}
         <section id="finance" className="scroll-mt-20">
-          <SectionHead n={8} title="Financial scenarios" sub="Deterministic calculations from your answers. Conservative, base and optimistic - every number traceable to an assumption." />
+          <SectionHead n={9} title="Financial scenarios" sub="Deterministic calculations from your answers. Conservative, base and optimistic - every number traceable to an assumption." />
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             {report.finance.scenarios.map((s) => (
               <Card key={s.profile} className={`p-5 ${s.profile === "base" ? "border-forest bg-forest text-ivory" : ""}`}>
@@ -323,7 +385,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* 9 Roadmap */}
         <section id="roadmap" className="scroll-mt-20">
-          <SectionHead n={9} title="Implementation roadmap" />
+          <SectionHead n={10} title="Implementation roadmap" />
           <ol className="mt-4 grid gap-3 md:grid-cols-2">
             {report.roadmap.map((r) => (
               <li key={r.phase} className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
@@ -340,7 +402,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* 10 Evidence */}
         <section id="evidence" className="scroll-mt-20">
-          <SectionHead n={10} title="Evidence & limitations" sub="What this audit rests on - and what it could not know." />
+          <SectionHead n={11} title="Evidence & limitations" sub="What this audit rests on - and what it could not know." />
           <Card className="mt-4 divide-y divide-line">
             {report.evidence.slice(0, 30).map((e) => (
               <div key={e.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-[12.5px]">

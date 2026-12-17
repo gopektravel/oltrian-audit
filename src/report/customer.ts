@@ -19,6 +19,7 @@ export interface CustomerReport {
   weaknesses: string[];
   digitalReadiness: ReportDocument["digitalReadiness"];
   website?: ReportDocument["website"];
+  market?: ReportDocument["market"];
   specialists: ReportDocument["specialists"];
   opportunities: ReportDocument["opportunities"];
   synthesis: Pick<ReportDocument["synthesis"], "sequencing" | "recommendedSpecialists" | "unnecessarySpecialists" | "dependencies" | "conflicts">;
@@ -60,6 +61,7 @@ export function toCustomerReport(doc: ReportDocument): CustomerReport {
     weaknesses: doc.weaknesses,
     digitalReadiness: doc.digitalReadiness,
     website: doc.website,
+    market: doc.market,
     specialists: doc.specialists,
     opportunities: doc.opportunities,
     synthesis: {
@@ -91,6 +93,7 @@ export const REPORT_SECTIONS: { id: string; title: string }[] = [
   { id: "business", title: "Business overview" },
   { id: "readiness", title: "Digital readiness" },
   { id: "website", title: "Website intelligence" },
+  { id: "market", title: "Market & visibility" },
   { id: "specialists", title: "Five specialist assessments" },
   { id: "opportunities", title: "Opportunities" },
   { id: "strategy", title: "Combined strategy" },

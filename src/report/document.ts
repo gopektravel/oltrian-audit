@@ -61,6 +61,15 @@ export interface ReportDocument {
     structuredData?: { types: string[]; errors: string[] };
     performance?: { lcpMs?: number; score?: number };
   };
+  /** Local presence, visibility, AI discoverability and competitors. */
+  market?: {
+    maps?: { found: boolean; name?: string; rating?: number; reviewCount?: number; categories?: string[]; address?: string; hours?: string };
+    reviews?: { platform: string; rating?: number; count?: number }[];
+    localCompetitors?: { name: string; url?: string; reason: string }[];
+    social?: { platform: string; url?: string }[];
+    aiVisibility?: { llmsTxt: boolean; allowed: string[]; blocked: string[]; verdict: string };
+    technologyCount?: number;
+  };
   specialists: Record<SpecialistId, { summary: string; score?: number; strengths: string[]; weaknesses: string[]; actions: string[]; unknowns: string[] }>;
   opportunities: ReportOpportunity[];
   synthesis: {
@@ -206,6 +215,31 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
             : undefined,
         }
       : undefined,
+    market: {
+      maps: args.bi.maps
+        ? {
+            found: args.bi.maps.found,
+            name: args.bi.maps.name,
+            rating: args.bi.maps.rating,
+            reviewCount: args.bi.maps.reviewCount,
+            categories: args.bi.maps.categories?.slice(0, 4),
+            address: args.bi.maps.address,
+            hours: args.bi.maps.hours,
+          }
+        : undefined,
+      reviews: args.bi.reviews?.map((r) => ({ platform: r.platform, rating: r.rating, count: r.count })),
+      localCompetitors: args.bi.competitors?.slice(0, 8).map((c) => ({ name: c.name, url: c.url, reason: c.reason })),
+      social: args.bi.social?.filter((s) => s.found).map((s) => ({ platform: s.platform, url: s.url })),
+      aiVisibility: args.bi.website?.aiVisibility
+        ? {
+            llmsTxt: args.bi.website.aiVisibility.llmsTxt,
+            allowed: args.bi.website.aiVisibility.aiCrawlersAllowed,
+            blocked: args.bi.website.aiVisibility.aiCrawlersBlocked,
+            verdict: args.bi.website.aiVisibility.verdict,
+          }
+        : undefined,
+      technologyCount: args.bi.website?.technologies?.length,
+    },
     specialists: specialistMap(args.assessments),
     opportunities,
     synthesis: {
