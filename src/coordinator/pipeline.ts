@@ -1,0 +1,430 @@
+/**
+ * The audit pipeline: ordered stages, each checkpointed in the database.
+ *
+ * Stages are idempotent and resumable: if the coordinator restarts, completed
+ * stages are skipped and the current one restarts from its checkpoint.
+ */
+
+import type { AiProvider } from "../ai/provider";
+import { runReview, runSpecialist, runSynthesis, reviewAllowsSharing, ALL_SPECIALISTS } from "../ai/analysts";
+import type { BusinessIntelligence, FinancialInputs, ScenarioAssumptions, SpecialistAssessment } from "../domain/types";
+import { buildScenario, computeAllOpportunities } from "../finance/engine";
+import type { AuditRepository, AuditRecord, JobRecord } from "../lib/db/repository";
+import { crawlWebsite } from "../research/collectors/crawler";
+import { buildBusinessIntelligence } from "../research/bi";
+import { lookupMapsPresence } from "../research/collectors/places";
+import { answersToFinancialInputs, generateQuestions } from "../research/questions";
+import { makeEvidence } from "../research/evidence";
+import { buildReport } from "../report/document";
+
+export const STAGES = [
+  "research_website",
+  "research_places",
+  "bi_build",
+  "questions",
+  "await_answers",
+  "assess_specialists",
+  "synthesis",
+  "review",
+  "finance",
+  "report",
+  "commercial",
+  "finalize",
+] as const;
+
+export type Stage = (typeof STAGES)[number];
+
+export interface PipelineContext {
+  repo: AuditRepository;
+  ai: AiProvider;
+  audit: AuditRecord;
+  job: JobRecord;
+  log: (msg: string) => void;
+  artifactsDir: string;
+}
+
+export interface StageOutcome {
+  status: "done" | "skipped";
+  stats?: Record<string, unknown>;
+}
+
+/** Human-readable progress labels for the UI. */
+export const STAGE_LABELS: Record<Stage, string> = {
+  research_website: "Researching the website",
+  research_places: "Checking local presence",
+  bi_build: "Building the business profile",
+  questions: "Preparing discovery questions",
+  await_answers: "Waiting for your answers",
+  assess_specialists: "Five specialist assessments",
+  synthesis: "Combining into one strategy",
+  review: "Independent quality review",
+  finance: "Financial modelling",
+  report: "Rendering the report",
+  commercial: "Internal commercial assessment",
+  finalize: "Finishing up",
+};
+
+// ---------------------------------------------------------------- individual stages
+
+async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  if (!audit.website_url) return { status: "skipped", stats: { reason: "no website" } };
+  const crawl = await crawlWebsite(audit.website_url, {
+    maxPages: Number(process.env.RESEARCH_MAX_PAGES ?? 8),
+    concurrency: Number(process.env.RESEARCH_CONCURRENCY ?? 3),
+    timeoutMs: Number(process.env.RESEARCH_PAGE_TIMEOUT_MS ?? 25_000),
+    maxBytes: Number(process.env.RESEARCH_MAX_BYTES ?? 3_000_000),
+    render: process.env.RESEARCH_RENDER !== "false",
+    log: ctx.log,
+  });
+  const biRow = await repo.getBi(audit.id);
+  const bi: BusinessIntelligence = biRow?.document ?? {
+    identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] },
+  };
+  const built = buildBusinessIntelligence(crawl, audit.business_name);
+  const merged: BusinessIntelligence = {
+    ...bi,
+    identity: { ...built.identity, ...bi.identity, name: bi.identity.name },
+    website: built.website,
+    social: built.social,
+    coverage: {
+      modules: { ...(bi.coverage?.modules ?? {}), website: crawl.reachable ? "done" : "failed" },
+      score: crawl.reachable ? 0.35 : 0.1,
+    },
+  };
+  await repo.saveBi(audit.id, merged, "research_website", merged.coverage?.score ?? 0);
+  const ev = [
+    makeEvidence({ collector: "crawler", kind: "measurement", claim: `Website crawled: ${crawl.pages.length} pages, reachable=${crawl.reachable}`, value: { pages: crawl.pages.map((p) => ({ url: p.url, status: p.status, ms: p.loadMs })) }, sourceUrl: audit.website_url ?? undefined }),
+    ...(crawl.sitemap.found ? [makeEvidence({ collector: "crawler", kind: "fact", claim: `Sitemap found with ${crawl.sitemap.urlCount} URLs`, sourceUrl: crawl.sitemap.url })] : []),
+    ...(crawl.robots.found ? [makeEvidence({ collector: "crawler", kind: "fact", claim: `robots.txt present; ${crawl.robots.disallows.length} disallow rules`, value: { aiCrawlerRules: crawl.robots.aiCrawlerRules }, sourceUrl: new URL("/robots.txt", crawl.finalUrl).toString() })] : []),
+  ];
+  await repo.addEvidence(audit.id, ev);
+  return { status: "done", stats: { pages: crawl.pages.length, reachable: crawl.reachable, errors: crawl.errors.length } };
+}
+
+async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  const query = [audit.business_name, audit.location, audit.country].filter(Boolean).join(" ");
+  const outcome = await lookupMapsPresence(query);
+  const biRow = await repo.getBi(audit.id);
+  const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
+  bi.maps = outcome.maps;
+  if (outcome.maps?.found) {
+    bi.reviews = [{ platform: "Google", rating: outcome.maps.rating, count: outcome.maps.reviewCount, source: "Google Places" }];
+    if (outcome.maps.address && !bi.identity.locations.length) {
+      bi.identity.locations = [{ value: { address: outcome.maps.address, city: audit.location ?? undefined }, confidence: "verified", source: "Google Places" }];
+    }
+  }
+  bi.coverage = {
+    modules: { ...(bi.coverage?.modules ?? {}), maps: outcome.status === "done" ? "done" : outcome.status === "unavailable" ? "skipped" : "failed" },
+    score: 0,
+  };
+  bi.coverage.score = moduleScore(bi.coverage.modules);
+  await repo.saveBi(audit.id, bi, "research_places", bi.coverage.score);
+  if (outcome.maps?.found) {
+    await repo.addEvidence(audit.id, [
+      makeEvidence({ collector: "places", kind: "map", claim: `Google Maps presence: rating ${outcome.maps.rating ?? "n/a"} from ${outcome.maps.reviewCount ?? 0} reviews`, value: outcome.maps as unknown as Record<string, unknown>, sourceUrl: "https://maps.google.com" }),
+    ]);
+    await repo.updateAudit(audit.id, { maps_url: audit.maps_url ?? undefined });
+  }
+  return { status: outcome.status === "done" ? "done" : "skipped", stats: { status: outcome.status, reason: outcome.reason } };
+}
+
+function moduleScore(modules: Record<string, string>): number {
+  const values = Object.values(modules);
+  const done = values.filter((v) => v === "done").length;
+  return values.length ? Math.round((done / values.length) * 100) / 100 : 0;
+}
+
+async function stageBiBuild(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  const biRow = await repo.getBi(audit.id);
+  if (!biRow) throw new Error("no BI record");
+  const bi = biRow.document;
+  // derive industry/business model heuristically when missing
+  const text = `${bi.website?.title ?? ""} ${bi.website?.description ?? ""} ${bi.website?.textContent ?? ""}`.toLowerCase();
+  if (!bi.identity.industry) {
+    const guess = guessIndustry(text);
+    if (guess) bi.identity.industry = { value: guess, confidence: "inferred", source: "website text" };
+  }
+  if (!bi.identity.businessModel) {
+    bi.identity.businessModel = { value: guessBusinessModel(text, bi), confidence: "inferred", source: "website signals" };
+  }
+  if (bi.identity.languages === undefined && audit.language) bi.identity.languages = { value: [audit.language], confidence: "stated" };
+  await repo.saveBi(audit.id, bi, "bi_build", bi.coverage?.score ?? 0);
+  return { status: "done", stats: { industry: bi.identity.industry?.value, businessModel: bi.identity.businessModel?.value } };
+}
+
+export function guessIndustry(text: string): string | undefined {
+  const dict: [RegExp, string][] = [
+    [/plumb|leak|boiler/, "Plumbing"], [/electric|wiring/, "Electrical services"], [/dental|dentist|teeth|orthodont/, "Dental clinic"],
+    [/clinic|medical|doctor|physio|healthcare/, "Healthcare"], [/lawyer|attorney|notary|legal/, "Legal services"],
+    [/account|bookkeep|tax|audit service/, "Accounting"], [/restaurant|menu|kitchen|bistro/, "Hospitality"],
+    [/hotel|b&b|guesthouse/, "Hospitality"], [/shop|store|checkout|cart/, "E-commerce / retail"],
+    [/consult|advisory/, "Consultancy"], [/agency|marketing/, "Marketing agency"], [/real ?estate|makelaar/, "Real estate"],
+    [/construction|renovat|builder|coffee/, "Construction"], [/beauty|salon|hair/, "Beauty / personal care"],
+    [/saas|software|platform|api/, "Software"], [/school|training|course/, "Education"], [/garage|car repair|autoshop/, "Automotive"],
+  ];
+  for (const [re, label] of dict) if (re.test(text)) return label;
+  return undefined;
+}
+
+export function guessBusinessModel(text: string, bi: BusinessIntelligence): string {
+  if (bi.website?.technologies?.some((t) => ["Shopify", "WooCommerce"].includes(t.name))) return "ecommerce";
+  if (/cart|checkout|shop online|add to bag/.test(text)) return "ecommerce";
+  if (/book (an )?appointment|book now|reserve/.test(text)) return "local-service";
+  if (/pricing|demo|solutions|enterprise|b2b/.test(text)) return "b2b";
+  return "local-service";
+}
+
+async function stageQuestions(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  const biRow = await repo.getBi(audit.id);
+  const existing = await repo.answeredValues(audit.id);
+  const qs = generateQuestions(biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } }, existing);
+  await repo.upsertQuestions(
+    audit.id,
+    qs.map((x) => ({ key: x.key, section: x.section, question: x.question, why: x.why, inputType: x.inputType, options: x.options, priority: x.priority })),
+  );
+  return { status: "done", stats: { generated: qs.length } };
+}
+
+async function stageAwaitAnswers(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo, job } = ctx;
+  const questions = await repo.listQuestions(audit.id);
+  const essential = questions.filter((q) => q.priority >= 85 && q.answer_state === "unanswered");
+  // Operator may start the analysis without answering everything.
+  const force = Boolean((job.checkpoint as { force_analysis?: boolean }).force_analysis);
+  if (essential.length > 0 && !force) {
+    await repo.setStatus(audit.id, "awaiting_answers");
+    return { status: "skipped", stats: { unansweredEssential: essential.map((q) => q.key) } };
+  }
+  return { status: "done", stats: { unanswered: questions.filter((q) => q.answer_state === "unanswered").length } };
+}
+
+async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo, ai } = ctx;
+  const biRow = await repo.getBi(audit.id);
+  const bi = biRow!.document;
+  const answers = await repo.answeredValues(audit.id);
+  const done: string[] = [];
+  const failed: string[] = [];
+  for (const sp of ALL_SPECIALISTS) {
+    const existing = await repo.getAssessment(audit.id, sp);
+    if (existing && existing.status === "complete") {
+      done.push(sp);
+      continue;
+    }
+    try {
+      const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers });
+      await repo.saveAssessment(audit.id, assessment);
+      await repo.recordUsage(audit.id, { stage: sp, ...usageFields(usage) });
+      await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
+      done.push(sp);
+    } catch (e) {
+      ctx.log(`specialist ${sp} failed: ${(e as Error).message}`);
+      await repo.saveAssessment(audit.id, {
+        specialist: sp,
+        status: "failed",
+        summary: `Assessment failed: ${(e as Error).message.slice(0, 200)}`,
+        strengths: [],
+        weaknesses: [],
+        opportunities: [],
+        findings: [],
+        recommendedActions: [],
+        unknowns: ["This specialist could not be assessed automatically; review manually."],
+      });
+      failed.push(sp);
+    }
+  }
+  // all failed -> stage fails (retryable); some failed -> degraded but continuing
+  if (failed.length === ALL_SPECIALISTS.length) throw new Error("all specialist assessments failed");
+  return { status: "done", stats: { done, failed } };
+}
+
+function usageFields(u: { provider: string; model: string; inputTokens: number; outputTokens: number; cost: number; durationMs: number; sessionId?: string }) {
+  return { provider: u.provider, model: u.model, inputTokens: u.inputTokens, outputTokens: u.outputTokens, cost: u.cost, durationMs: u.durationMs, sessionId: u.sessionId };
+}
+
+async function stageSynthesis(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo, ai } = ctx;
+  const bi = (await repo.getBi(audit.id))!.document;
+  const assessments = await repo.getAssessments(audit.id);
+  if (!assessments.length) throw new Error("no assessments to synthesize");
+  const { synthesis, usage } = await runSynthesis(ai, bi, assessments);
+  await repo.recordUsage(audit.id, { stage: "synthesis", ...usageFields(usage) });
+  await repo.saveBi(audit.id, { ...bi, notes: [...(bi.notes ?? []), `synthesis:${JSON.stringify(synthesis).slice(0, 200)}`] }, "synthesis", bi.coverage?.score ?? 0);
+  await repo.saveStagePayload(audit.id, "synthesis", synthesis as unknown as Record<string, unknown>);
+  return { status: "done", stats: { opportunities: synthesis.combinedOpportunities.length, conflicts: synthesis.conflicts.length } };
+}
+
+async function stageReview(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo, ai } = ctx;
+  const bi = (await repo.getBi(audit.id))!.document;
+  const assessments = await repo.getAssessments(audit.id);
+  const synthesis = (await repo.getStagePayload(audit.id, "synthesis")) as never;
+  const round = 1;
+  const { review, usage } = await runReview(ai, bi, assessments, synthesis, round);
+  await repo.recordUsage(audit.id, { stage: "review", ...usageFields(usage) });
+  await repo.saveReview(audit.id, round, review.verdict, review.objections);
+  await repo.saveStagePayload(audit.id, "review", review as unknown as Record<string, unknown>);
+  if (!reviewAllowsSharing(review)) {
+    // Non-fatal: the report is still produced, but flagged as needing fixes before sharing.
+    return { status: "done", stats: { verdict: review.verdict, blocking: review.objections.filter((o) => o.blocking).length, shareable: false } };
+  }
+  return { status: "done", stats: { verdict: review.verdict, shareable: true } };
+}
+
+async function stageFinance(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  const answers = await repo.answeredValues(audit.id);
+  const savedInputs = await repo.getFinancialInputs(audit.id);
+  const inputs = {
+    ...answersToFinancialInputs(answers, audit.currency),
+    ...(savedInputs?.inputs ?? {}),
+    currency: audit.currency,
+  } as unknown as FinancialInputs;
+  const o = computeAllOpportunities(inputs, "base");
+  const profiles = ["conservative", "base", "optimistic"] as const;
+  const scenarios = profiles.map((profile) => {
+    const assumptions: ScenarioAssumptions = { adoption: 0.7, horizonMonths: 12, profile, countCapacityAsProfit: false };
+    return buildScenario(o, inputs, assumptions);
+  });
+  for (const s of scenarios) {
+    await repo.saveScenario(audit.id, `${s.profile} baseline`, s.profile === "base", { adoption: s.adoption, horizonMonths: s.horizonMonths }, s);
+  }
+  await repo.saveStagePayload(audit.id, "finance_inputs", inputs as unknown as Record<string, unknown>);
+  return { status: "done", stats: { profitMonthly: scenarios[1].totals.profitMonthly, paybackMonths: scenarios[1].totals.paybackMonths } };
+}
+
+async function stageReport(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  const bi = (await repo.getBi(audit.id))!.document;
+  const assessments = await repo.getAssessments(audit.id);
+  const findings = await repo.listFindings(audit.id);
+  const synthesis = (await repo.getStagePayload(audit.id, "synthesis")) as never;
+  const review = (await repo.getStagePayload(audit.id, "review")) as never;
+  const scenarios = ((await repo.listScenarios(audit.id)).filter((s) => s.label.endsWith("baseline")).map((s) => s.results) as never[]) ?? [];
+  const questions = (await repo.listQuestions(audit.id)).map((x) => ({ key: x.key, question: x.question, state: x.answer_state, answer: x.answer }));
+  const inputs = ((await repo.getStagePayload(audit.id, "finance_inputs")) ?? { currency: audit.currency }) as never;
+  const evidenceRows = await repo.listEvidence(audit.id);
+  const objectives = ((await repo.answeredValues(audit.id)).objective as string[] | undefined) ?? [];
+  const doc = buildReport({
+    auditId: audit.id,
+    businessName: audit.business_name,
+    websiteUrl: audit.website_url,
+    industry: audit.industry,
+    location: audit.location,
+    language: audit.language,
+    currency: audit.currency,
+    bi,
+    assessments: assessments.filter((a) => a.status === "complete") as SpecialistAssessment[],
+    findings,
+    synthesis,
+    review,
+    reviewRounds: 1,
+    financialInputs: inputs,
+    scenarios,
+    questions,
+    objectives,
+    evidence: evidenceRows,
+  });
+  await repo.saveReport(audit.id, doc);
+  return { status: "done", stats: { opportunities: doc.opportunities.length } };
+}
+
+async function stageCommercial(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  const assessments = await repo.getAssessments(audit.id);
+  const opportunities = assessments.flatMap((a) => a.opportunities.map((o) => ({ specialist: a.specialist, id: o.id, title: o.title, impact: o.impact, effort: o.effort })));
+  const families = new Set(opportunities.map((o) => o.specialist));
+  // Internal, clearly-labelled estimate. Configured package prices, when present, come from metadata.
+  const packagePrices = (audit.metadata as { pricing?: Record<string, number> }).pricing ?? {};
+  const doc = {
+    generatedAt: new Date().toISOString(),
+    label: "Internal estimate only - not OLTRIAN pricing unless configured",
+    families: [...families].map((f) => ({
+      specialist: f,
+      package: `OLTRIAN ${f.charAt(0).toUpperCase()}${f.slice(1)} implementation`,
+      setupEstimate: packagePrices[`${f}_setup`] ?? null,
+      recurringEstimate: packagePrices[`${f}_recurring`] ?? null,
+      effort: opportunities.filter((o) => o.specialist === f).map((o) => o.effort),
+    })),
+    opportunities,
+    notes: ["Prices are only real when configured in audit metadata.pricing.", "Delivery effort is a planning estimate, not a quote."],
+  };
+  await repo.saveCommercial(audit.id, doc);
+  return { status: "done", stats: { families: families.size } };
+}
+
+async function stageFinalize(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  await repo.setStatus(audit.id, "ready");
+  await repo.logActivity(audit.id, "system", "audit.pipeline.completed", {});
+  return { status: "done" };
+}
+
+const RUNNERS: Record<Stage, (ctx: PipelineContext) => Promise<StageOutcome>> = {
+  research_website: stageResearchWebsite,
+  research_places: stageResearchPlaces,
+  bi_build: stageBiBuild,
+  questions: stageQuestions,
+  await_answers: stageAwaitAnswers,
+  assess_specialists: stageAssessSpecialists,
+  synthesis: stageSynthesis,
+  review: stageReview,
+  finance: stageFinance,
+  report: stageReport,
+  commercial: stageCommercial,
+  finalize: stageFinalize,
+};
+
+// ---------------------------------------------------------------- pipeline driver
+
+export interface PipelineResult {
+  completed: Stage[];
+  skipped: Stage[];
+  stoppedAt?: Stage;
+  stopReason?: "awaiting_answers";
+}
+
+/**
+ * Run all stages from the first not-yet-done stage. Each stage is recorded in
+ * audit_stage_runs so a restart resumes exactly where it stopped.
+ */
+export async function runPipeline(ctx: PipelineContext): Promise<PipelineResult> {
+  const completed: Stage[] = [];
+  const skipped: Stage[] = [];
+  const { repo, audit, job } = ctx;
+  await repo.setStatus(audit.id, "researching");
+  for (const stage of STAGES) {
+    if (await repo.isStageDone(audit.id, stage)) {
+      skipped.push(stage);
+      continue;
+    }
+    // await_answers is a stage that legitimately pauses the pipeline
+    if (stage === "await_answers") {
+      const attempt = await repo.startStage(audit.id, job.id, stage);
+      const outcome = await RUNNERS[stage](ctx);
+      await repo.finishStage(audit.id, stage, attempt, outcome.status === "skipped" ? "skipped" : "done", outcome.stats);
+      if (outcome.status === "skipped") {
+        return { completed, skipped, stoppedAt: stage, stopReason: "awaiting_answers" };
+      }
+      skipped.push(stage);
+      continue;
+    }
+    const attempt = await repo.startStage(audit.id, job.id, stage);
+    ctx.log(`stage ${stage} (attempt ${attempt})`);
+    try {
+      const outcome = await RUNNERS[stage](ctx);
+      await repo.finishStage(audit.id, stage, attempt, outcome.status === "skipped" ? "skipped" : "done", outcome.stats);
+      (outcome.status === "skipped" ? skipped : completed).push(stage);
+      await repo.updateCheckpoint(job.id, { lastStage: stage, attempt, at: new Date().toISOString() });
+    } catch (e) {
+      const msg = (e as Error).message;
+      await repo.finishStage(audit.id, stage, attempt, "failed", {}, msg);
+      throw new Error(`stage ${stage} failed: ${msg}`);
+    }
+  }
+  return { completed, skipped };
+}

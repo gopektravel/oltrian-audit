@@ -1,0 +1,270 @@
+/**
+ * Report document: the single artifact the three views render.
+ * Built deterministically from assessments, synthesis, finance and review.
+ */
+
+import type { BusinessIntelligence, FinancialInputs, ScenarioResult, SpecialistAssessment, SpecialistId } from "../domain/types";
+import type { Synthesis, Review } from "../ai/analysts";
+import type { FindingRow } from "../lib/db/repository";
+
+export const REPORT_SCHEMA_VERSION = 1;
+
+export interface ReportSection {
+  id: string;
+  title: string;
+  kind: "overview" | "specialist" | "finance" | "roadmap" | "evidence" | "appendix";
+}
+
+export interface ReportOpportunity {
+  id: string;
+  specialist: SpecialistId | "synthesis";
+  title: string;
+  description: string;
+  impact: "high" | "medium" | "low";
+  effort: "high" | "medium" | "low";
+  confidence: string;
+  dependsOn: string[];
+  financial?: { netMonthly: number; profitMonthly: number; capacityHoursMonthly: number };
+}
+
+export interface ReportDocument {
+  schemaVersion: number;
+  generatedAt: string;
+  auditId: string;
+  business: {
+    name: string;
+    website?: string;
+    industry?: string;
+    location?: string;
+    language: string;
+    currency: string;
+  };
+  executiveSummary: string;
+  headline?: {
+    profitMonthly: number;
+    hoursMonthly: number;
+    opportunityCount: number;
+    readinessScore?: number;
+  };
+  objectives: string[];
+  strengths: string[];
+  weaknesses: string[];
+  digitalReadiness: { website: number | null; visibility: number | null; communication: number | null; automation: number | null };
+  website?: {
+    url: string;
+    reachable: boolean;
+    pagesCrawled: number;
+    technologies: string[];
+    analytics: string[];
+    https?: boolean;
+    metadata?: Record<string, number | boolean | undefined>;
+    structuredData?: { types: string[]; errors: string[] };
+    performance?: { lcpMs?: number; score?: number };
+  };
+  specialists: Record<SpecialistId, { summary: string; score?: number; strengths: string[]; weaknesses: string[]; actions: string[]; unknowns: string[] }>;
+  opportunities: ReportOpportunity[];
+  synthesis: {
+    dependencies: Synthesis["dependencies"];
+    conflicts: Synthesis["conflicts"];
+    recommendedSpecialists: Synthesis["recommendedSpecialists"];
+    unnecessarySpecialists: Synthesis["unnecessarySpecialists"];
+    sequencing: Synthesis["sequencing"];
+  };
+  finance: {
+    inputsSummary: Record<string, number | string | undefined>;
+    scenarios: ScenarioResult[];
+    baseline?: ScenarioResult;
+    assumptions: string[];
+    limitations: string[];
+  };
+  questions: { key: string; question: string; state: string; answer?: unknown }[];
+  swot: { strengths: string[]; weaknesses: string[]; opportunities: string[]; threats: string[] };
+  roadmap: { phase: string; horizon: string; actions: string[] }[];
+  evidence: { id: string; claim: string; sourceUrl?: string; confidence: string; collector: string; observedAt: string }[];
+  limitations: string[];
+  review: { verdict: string; rounds: number; objections: { severity: string; issue: string; blocking: boolean }[] };
+  contact?: { website?: string; phone?: string; email?: string };
+}
+
+export interface BuildReportArgs {
+  auditId: string;
+  businessName: string;
+  websiteUrl?: string | null;
+  industry?: string | null;
+  location?: string | null;
+  language: string;
+  currency: string;
+  bi: BusinessIntelligence;
+  assessments: SpecialistAssessment[];
+  findings: FindingRow[];
+  synthesis: Synthesis;
+  review: Review;
+  reviewRounds: number;
+  financialInputs: FinancialInputs;
+  scenarios: ScenarioResult[];
+  questions: { key: string; question: string; state: string; answer?: unknown }[];
+  objectives: string[];
+  evidence: { id: string; claim: string; source_url: string | null; confidence: string; collector: string; observed_at: string }[];
+}
+
+function specialistMap(assessments: SpecialistAssessment[]): ReportDocument["specialists"] {
+  const out = {} as ReportDocument["specialists"];
+  for (const a of assessments) {
+    out[a.specialist] = { summary: a.summary, score: a.score, strengths: a.strengths, weaknesses: a.weaknesses, actions: a.recommendedActions, unknowns: a.unknowns };
+  }
+  return out;
+}
+
+export function buildReport(args: BuildReportArgs): ReportDocument {
+  const baseline = args.scenarios.find((s) => s.profile === "base") ?? args.scenarios[0];
+  const allOpps = [
+    ...args.assessments.flatMap((a) => a.opportunities),
+    ...args.synthesis.combinedOpportunities.map((o) => ({ ...o })),
+  ];
+  const seen = new Set<string>();
+  const opportunities: ReportOpportunity[] = allOpps
+    .filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)))
+    .map((o) => {
+      const fin = baseline?.opportunities.find((f) => f.title === o.title || f.id === o.id || f.id.startsWith(o.specialist));
+      return {
+        id: o.id,
+        specialist: o.specialist,
+        title: o.title,
+        description: o.description,
+        impact: o.impact,
+        effort: o.effort,
+        confidence: o.confidence,
+        dependsOn: o.dependsOn ?? [],
+        financial: fin ? { netMonthly: fin.netMonthly, profitMonthly: fin.profitMonthly, capacityHoursMonthly: fin.capacityHoursMonthly } : undefined,
+      };
+    })
+    .sort((a, b) => rank(a.impact) - rank(b.impact) || rank(a.effort) - rank(b.effort));
+
+  const scores = args.assessments.map((a) => a.score).filter((s): s is number => s !== undefined);
+  const readiness = scores.length ? Math.round(scores.reduce((s, n) => s + n, 0) / scores.length) : undefined;
+
+  const strengths = uniq([...args.assessments.flatMap((a) => a.strengths), ...args.findings.filter((f) => f.severity === "strength").map((f) => f.title)]).slice(0, 12);
+  const weaknesses = uniq([...args.assessments.flatMap((a) => a.weaknesses), ...args.findings.filter((f) => ["critical", "high"].includes(f.severity)).map((f) => f.title)]).slice(0, 12);
+
+  const threats = [
+    ...args.synthesis.conflicts.map((c) => c.issue),
+    ...args.findings.filter((f) => f.severity === "critical").map((f) => f.title),
+  ].slice(0, 8);
+
+  const limitations = uniq([
+    ...(args.bi.unknowns ?? []),
+    ...args.assessments.flatMap((a) => a.unknowns),
+    ...args.synthesis.openQuestions,
+    ...(baseline?.warnings ?? []),
+    "Public research only: private systems, accounts and internal documents were not inspected.",
+  ]).slice(0, 20);
+
+  const contactPoints = args.bi.website?.contactPoints ?? [];
+
+  return {
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    generatedAt: new Date().toISOString(),
+    auditId: args.auditId,
+    business: {
+      name: args.businessName,
+      website: args.websiteUrl ?? undefined,
+      industry: args.industry ?? args.bi.identity.industry?.value,
+      location: args.location ?? args.bi.identity.locations[0]?.value.city,
+      language: args.language,
+      currency: args.currency,
+    },
+    executiveSummary: args.synthesis.executiveSummary,
+    headline: baseline
+      ? {
+          profitMonthly: baseline.totals.profitMonthly,
+          hoursMonthly: baseline.totals.capacityHoursMonthly,
+          opportunityCount: opportunities.length,
+          readinessScore: readiness,
+        }
+      : { profitMonthly: 0, hoursMonthly: 0, opportunityCount: opportunities.length, readinessScore: readiness },
+    objectives: args.objectives,
+    strengths,
+    weaknesses,
+    digitalReadiness: {
+      website: scoreOf(args.assessments, "web"),
+      visibility: scoreOf(args.assessments, "spark"),
+      communication: scoreOf(args.assessments, "echo"),
+      automation: scoreOf(args.assessments, "ollie"),
+    },
+    website: args.bi.website
+      ? {
+          url: args.bi.website.finalUrl ?? args.bi.website.url,
+          reachable: args.bi.website.reachable,
+          pagesCrawled: args.bi.website.pagesCrawled,
+          technologies: (args.bi.website.technologies ?? []).map((t) => t.name),
+          analytics: args.bi.website.analytics ?? [],
+          https: args.bi.website.https,
+          metadata: args.bi.website.metadata as Record<string, number | boolean | undefined> | undefined,
+          structuredData: args.bi.website.structuredData,
+          performance: args.bi.website.performance
+            ? { lcpMs: args.bi.website.performance.lcpMs, score: args.bi.website.performance.score }
+            : undefined,
+        }
+      : undefined,
+    specialists: specialistMap(args.assessments),
+    opportunities,
+    synthesis: {
+      dependencies: args.synthesis.dependencies,
+      conflicts: args.synthesis.conflicts,
+      recommendedSpecialists: args.synthesis.recommendedSpecialists,
+      unnecessarySpecialists: args.synthesis.unnecessarySpecialists,
+      sequencing: args.synthesis.sequencing,
+    },
+    finance: {
+      inputsSummary: {
+        currency: args.financialInputs.currency,
+        monthlyRevenue: args.financialInputs.monthlyRevenue,
+        grossMargin: args.financialInputs.grossMargin,
+        averageTransactionValue: args.financialInputs.averageTransactionValue,
+        monthlyEnquiries: args.financialInputs.monthlyEnquiries,
+        implementationCost: args.financialInputs.implementationCost,
+        recurringCostMonthly: args.financialInputs.recurringCostMonthly,
+      },
+      scenarios: args.scenarios,
+      baseline,
+      assumptions: baseline?.assumptions ?? [],
+      limitations: [
+        "Scenarios depend on the assumptions shown; they are estimates, not guarantees.",
+        "Freed time only becomes profit when redeployed or when capacity is constrained.",
+        "Revenue figures are not profit unless a margin is applied.",
+      ],
+    },
+    questions: args.questions,
+    swot: {
+      strengths,
+      weaknesses,
+      opportunities: opportunities.slice(0, 10).map((o) => o.title),
+      threats,
+    },
+    roadmap: args.synthesis.sequencing,
+    evidence: args.evidence.map((e) => ({ id: e.id, claim: e.claim, sourceUrl: e.source_url ?? undefined, confidence: e.confidence, collector: e.collector, observedAt: e.observed_at })),
+    limitations,
+    review: {
+      verdict: args.review.verdict,
+      rounds: args.reviewRounds,
+      objections: args.review.objections.map((o) => ({ severity: o.severity, issue: o.issue, blocking: o.blocking })),
+    },
+    contact: {
+      website: args.websiteUrl ?? undefined,
+      phone: contactPoints.find((c) => c.kind === "phone")?.value,
+      email: contactPoints.find((c) => c.kind === "email")?.value,
+    },
+  };
+}
+
+function rank(v: "high" | "medium" | "low"): number {
+  return v === "high" ? 0 : v === "medium" ? 1 : 2;
+}
+
+function uniq(arr: string[]): string[] {
+  return [...new Set(arr.filter(Boolean))];
+}
+
+function scoreOf(assessments: SpecialistAssessment[], s: SpecialistId): number | null {
+  return assessments.find((a) => a.specialist === s)?.score ?? null;
+}

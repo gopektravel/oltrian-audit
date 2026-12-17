@@ -555,6 +555,21 @@ export class AuditRepository {
     );
   }
 
+  // ---------------------------------------------------------------- stage payloads
+
+  async saveStagePayload(auditId: string, stage: string, payload: Record<string, unknown>): Promise<void> {
+    await this.db.query(
+      `insert into audit_stage_payloads (audit_id, stage, payload) values ($1,$2,$3)
+       on conflict (audit_id, stage) do update set payload = excluded.payload, updated_at = now()`,
+      [auditId, stage, JSON.stringify(payload)],
+    );
+  }
+
+  async getStagePayload(auditId: string, stage: string): Promise<Record<string, unknown> | null> {
+    const row = await this.db.one<{ payload: Record<string, unknown> }>("select payload from audit_stage_payloads where audit_id = $1 and stage = $2", [auditId, stage]);
+    return row?.payload ?? null;
+  }
+
   // ---------------------------------------------------------------- commercial
 
   async saveCommercial(auditId: string, document: unknown): Promise<void> {
