@@ -114,15 +114,27 @@ export class Coordinator {
   /** Long-running loop with graceful shutdown and bounded concurrency. */
   async start(): Promise<void> {
     this.log(`coordinator ${this.workerId} started (poll ${this.pollMs}ms, max ${this.maxConcurrency})`);
+    let consecutiveErrors = 0;
     while (!this.stopping) {
       if (this.shouldStop()) break;
-      if (this.running < this.maxConcurrency) {
-        const job = await this.repo.claimJob(this.workerId, this.lockTtlMin);
-        if (job) {
-          this.running++;
-          void this.runJobDetached(job).finally(() => this.running--);
-          continue;
+      try {
+        if (this.running < this.maxConcurrency) {
+          const job = await this.repo.claimJob(this.workerId, this.lockTtlMin);
+          consecutiveErrors = 0;
+          if (job) {
+            this.log(`claimed job ${job.id.slice(0, 8)} for audit ${job.audit_id.slice(0, 8)}`);
+            this.running++;
+            void this.runJobDetached(job).finally(() => this.running--);
+            continue;
+          }
         }
+      } catch (e) {
+        consecutiveErrors++;
+        // Back off on repeated errors instead of spinning.
+        this.log(`poll error (${consecutiveErrors}): ${(e as Error).message}`);
+        if (consecutiveErrors >= 6) this.log("too many consecutive errors; waiting 60s");
+        await new Promise((r) => setTimeout(r, consecutiveErrors >= 6 ? 60_000 : this.pollMs * consecutiveErrors));
+        continue;
       }
       await new Promise((r) => setTimeout(r, this.pollMs));
     }

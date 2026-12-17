@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  serverExternalPackages: ["playwright", "cheerio"],
+  serverExternalPackages: ["playwright", "cheerio", "@electric-sql/pglite", "postgres"],
   async headers() {
     return [
       {

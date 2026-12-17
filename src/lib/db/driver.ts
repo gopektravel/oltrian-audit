@@ -27,6 +27,7 @@ interface RawClient {
   query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> | { rows: unknown[] };
   /** Run a multi-statement SQL string (no parameters). */
   exec?(sql: string): Promise<unknown> | unknown;
+  close?(): Promise<void> | void;
 }
 
 export class SqlDb implements Db {
@@ -71,7 +72,6 @@ export class SqlDb implements Db {
   }
 
   async close(): Promise<void> {
-    const maybeClose = (this.raw as { close?: () => Promise<void> | void }).close;
-    if (maybeClose) await maybeClose.call(this.raw);
+    if (this.raw.close) await this.raw.close();
   }
 }

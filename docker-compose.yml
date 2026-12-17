@@ -1,0 +1,85 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: audit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: audit
+    volumes:
+      - audit-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U audit -d audit"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    environment:
+      AUDIT_DB: postgres
+      DATABASE_URL: postgres://audit:${POSTGRES_PASSWORD}@db:5432/audit
+      AUDIT_OPERATOR_TOKEN: ${AUDIT_OPERATOR_TOKEN:?set AUDIT_OPERATOR_TOKEN in .env}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3300}
+      AI_PROVIDER: ${AI_PROVIDER:-opencode}
+      AI_MODEL: ${AI_MODEL:-opencode/subq-savant-1.4-free}
+      AI_MODEL_FALLBACKS: ${AI_MODEL_FALLBACKS:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      RESEARCH_RENDER: ${RESEARCH_RENDER:-false}
+      NODE_OPTIONS: --max-old-space-size=2048
+    ports:
+      - "${WEB_PORT:-3300}:3300"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3300/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  coordinator:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "node_modules/tsx/dist/cli.mjs", "src/coordinator/worker.ts"]
+    environment:
+      AUDIT_DB: postgres
+      DATABASE_URL: postgres://audit:${POSTGRES_PASSWORD}@db:5432/audit
+      AI_PROVIDER: ${AI_PROVIDER:-opencode}
+      AI_MODEL: ${AI_MODEL:-opencode/subq-savant-1.4-free}
+      AI_MODEL_FALLBACKS: ${AI_MODEL_FALLBACKS:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      RESEARCH_RENDER: ${RESEARCH_RENDER:-false}
+      COORDINATOR_MAX_CONCURRENCY: ${COORDINATOR_MAX_CONCURRENCY:-1}
+      NODE_OPTIONS: --max-old-space-size=2048
+    volumes:
+      - audit-artifacts:/app/artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+
+  migrate:
+    build:
+      context: .
+      target: runtime
+    command: ["node", "node_modules/tsx/dist/cli.mjs", "scripts/migrate.ts"]
+    environment:
+      AUDIT_DB: postgres
+      DATABASE_URL: postgres://audit:${POSTGRES_PASSWORD}@db:5432/audit
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  audit-db:
+  audit-artifacts:

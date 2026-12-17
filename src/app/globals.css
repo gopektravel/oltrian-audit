@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+/*
+ * OLTRIAN design system tokens.
+ * Identity from the OLTRIAN marketing app: forest, lime, ivory, leaf.
+ * Typography: Outfit (display), Plus Jakarta Sans (body), IBM Plex Mono (labels),
+ * Instrument Serif (editorial accent).
+ */
+
+@theme {
+  --color-forest: #153d2e;
+  --color-forest-deep: #0d2a1f;
+  --color-forest-soft: #1e4d3a;
+  --color-leaf: #4ead79;
+  --color-leaf-ink: #2f7d52;
+  --color-lime: #c8f36a;
+  --color-ivory: #f7f6ef;
+  --color-paper: #fdfcf7;
+  --color-charcoal: #222622;
+  --color-muted: #5f6a61;
+  --color-line: #e3e1d5;
+  --color-line-dark: #2a4537;
+  --color-amber: #c98a2b;
+  --color-rust: #b4502e;
+  --color-sky: #4a7fa5;
+
+  --font-display: var(--font-outfit), "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --font-serif: var(--font-instrument), "Instrument Serif", Georgia, serif;
+
+  --radius-card: 14px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 1px 2px rgb(21 61 46 / 0.04), 0 8px 24px -12px rgb(21 61 46 / 0.12);
+  --shadow-float: 0 2px 6px rgb(21 61 46 / 0.06), 0 24px 48px -20px rgb(21 61 46 / 0.22);
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--color-ivory);
+  color: var(--color-charcoal);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01" on;
+}
+
+::selection {
+  background: var(--color-lime);
+  color: var(--color-forest);
+}
+
+/* Focus visible: one consistent ring */
+:focus-visible {
+  outline: 2px solid var(--color-leaf-ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Editorial helpers */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+  font-weight: 500;
+}
+
+.serif-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  letter-spacing: 0;
+}
+
+.hairline {
+  border-color: var(--color-line);
+}
+
+/* Paper texture: very subtle grain, respects reduced motion (static) */
+.grain::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.35;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+}
+
+/* Scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+/* Motion utilities - all disabled under reduced motion */
+@keyframes fade-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.reveal {
+  animation: fade-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.reveal-1 { animation-delay: 60ms; }
+.reveal-2 { animation-delay: 120ms; }
+.reveal-3 { animation-delay: 180ms; }
+.reveal-4 { animation-delay: 240ms; }
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.pulse-soft { animation: pulse-soft 1.8s ease-in-out infinite; }
+
+@keyframes shimmer {
+  from { background-position: -400px 0; }
+  to { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--color-line) 25%, #efeee5 37%, var(--color-line) 63%);
+  background-size: 400px 100%;
+  animation: shimmer 1.4s ease infinite;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Segmented control */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper);
+  gap: 2px;
+}
+.seg a, .seg button {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  color: var(--color-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.seg a[data-active="true"], .seg button[data-active="true"] {
+  background: var(--color-forest);
+  color: var(--color-ivory);
+}
+.seg a:hover, .seg button:hover {
+  color: var(--color-forest);
+}
+
+/* Severity dots */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.dot-critical { background: var(--color-rust); }
+.dot-high { background: var(--color-amber); }
+.dot-medium { background: var(--color-sky); }
+.dot-low { background: var(--color-muted); }
+.dot-info { background: var(--color-line); }
+.dot-strength { background: var(--color-leaf); }
+
+/* Print: the report is a webpage, but it must still print readably.
+   No PDF generation - just sane paper output of whatever is on screen. */
+@media print {
+  .grain::before,
+  header[class*="sticky"],
+  nav[aria-label="Report sections"],
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #111;
+  }
+  details {
+    display: block;
+    border-color: #ddd;
+  }
+  details > summary {
+    list-style: none;
+  }
+  details:not([open]) > *:not(summary) {
+    display: block !important;
+  }
+  section {
+    break-inside: avoid-page;
+  }
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9px;
+    color: #666;
+  }
+  .shadow-\[var\(--shadow-card\)\] {
+    box-shadow: none !important;
+  }
+}

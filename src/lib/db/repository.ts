@@ -536,7 +536,7 @@ export class AuditRepository {
   }
 
   async listActivity(auditId: string, limit = 50): Promise<{ actor: string; event: string; detail: unknown; created_at: string }[]> {
-    return this.db.many("select actor, event, detail, created_at from audit_activity where audit_id = $1 order by created_at desc limit $2", [auditId, limit]);
+    return this.db.many("select actor, event, detail, created_at from audit_activity where audit_id = $1 order by created_at desc limit $2::int", [auditId, limit]);
   }
 
   // ---------------------------------------------------------------- usage

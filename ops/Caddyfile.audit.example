@@ -1,0 +1,6 @@
+# Caddy site for the AUDIT app (example - adjust domain).
+# The app listens on 127.0.0.1:3300.
+audit.oltrian.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3300
+}

@@ -21,7 +21,11 @@ export const opportunitySchema = z.object({
   description: z.string(),
   impact: z.enum(["high", "medium", "low"]),
   effort: z.enum(["high", "medium", "low"]),
-  confidence: z.enum(["verified", "stated", "inferred", "estimate", "unknown"]),
+  // Models occasionally emit a synonym; normalize instead of burning a retry.
+  confidence: z.preprocess(
+    (v) => (typeof v === "string" && ["verified", "stated", "inferred", "estimate", "unknown"].includes(v.toLowerCase()) ? v.toLowerCase() : "inferred"),
+    z.enum(["verified", "stated", "inferred", "estimate", "unknown"]),
+  ),
   dependsOn: z.array(z.string()).default([]),
 });
 
@@ -267,7 +271,7 @@ export async function runSynthesis(
               opportunities: a.opportunities.map((o) => ({ id: o.id, title: o.title, impact: o.impact, effort: o.effort })),
               unknowns: a.unknowns,
             })),
-          ).slice(0, 20000)}\n\nReturn JSON: {"executiveSummary": string, "combinedOpportunities": [opportunity], "dependencies": [{"from","to","reason"}], "conflicts": [{"between": [specialist], "issue", "resolution"}], "recommendedSpecialists": [specialist], "unnecessarySpecialists": [specialist], "sequencing": [{"phase", "horizon": "immediate|30d|60d|90d", "actions": string[]}], "openQuestions": string[]}`,
+          ).slice(0, 20000)}\n\nReturn JSON with EXACTLY these shapes:\n{\n "executiveSummary": string,\n "combinedOpportunities": [{"id": string, "specialist": "ollie|web|spark|scout|echo|synthesis", "title": string, "description": string, "impact": "high|medium|low", "effort": "high|medium|low", "confidence": "verified|stated|inferred|estimate|unknown", "dependsOn": string[]}],\n "dependencies": [{"from": string, "to": string, "reason": string}],\n "conflicts": [{"between": ["ollie|web|spark|scout|echo"], "issue": string, "resolution": string}],\n "recommendedSpecialists": ["ollie|web|spark|scout|echo"],\n "unnecessarySpecialists": ["ollie|web|spark|scout|echo"],\n "sequencing": [{"phase": string, "horizon": "immediate|30d|60d|90d", "actions": string[]}],\n "openQuestions": string[]\n}`,
         },
       ],
       model: opts.model,

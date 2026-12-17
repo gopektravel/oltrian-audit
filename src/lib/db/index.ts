@@ -36,6 +36,9 @@ export async function openDb(env: NodeJS.ProcessEnv = process.env): Promise<Db> 
       exec: async (sql: string) => {
         await client.unsafe(sql);
       },
+      close: async () => {
+        await client.end({ timeout: 5 });
+      },
     });
   }
 
