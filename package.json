@@ -26,6 +26,7 @@
     "cheerio": "^1.2.0",
     "echarts": "^6.1.0",
     "ipaddr.js": "^2.5.0",
+    "lighthouse": "^13.9.0",
     "motion": "^15.0.3",
     "next": "16.5.3",
     "playwright": "^1.65.1",

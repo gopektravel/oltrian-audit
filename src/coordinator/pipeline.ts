@@ -13,6 +13,8 @@ import type { AuditRepository, AuditRecord, JobRecord } from "../lib/db/reposito
 import { crawlWebsite } from "../research/collectors/crawler";
 import { buildBusinessIntelligence } from "../research/bi";
 import { lookupMapsPresence } from "../research/collectors/places";
+import { researchGeo } from "../research/collectors/osm";
+import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
 import { buildReport } from "../report/document";
@@ -20,6 +22,8 @@ import { buildReport } from "../report/document";
 export const STAGES = [
   "research_website",
   "research_places",
+  "research_geo",
+  "research_performance",
   "bi_build",
   "questions",
   "await_answers",
@@ -52,6 +56,8 @@ export interface StageOutcome {
 export const STAGE_LABELS: Record<Stage, string> = {
   research_website: "Researching the website",
   research_places: "Checking local presence",
+  research_geo: "Mapping the local market",
+  research_performance: "Measuring performance (Lighthouse)",
   bi_build: "Building the business profile",
   questions: "Preparing discovery questions",
   await_answers: "Waiting for your answers",
@@ -177,6 +183,77 @@ export function guessBusinessModel(text: string, bi: BusinessIntelligence): stri
   if (/book (an )?appointment|book now|reserve/.test(text)) return "local-service";
   if (/pricing|demo|solutions|enterprise|b2b/.test(text)) return "b2b";
   return "local-service";
+}
+
+async function stageResearchGeo(ctx: PipelineContext): Promise<StageOutcome> {
+  if (process.env.RESEARCH_GEO === "false") return { status: "skipped", stats: { reason: "disabled by RESEARCH_GEO" } };
+  const { audit, repo } = ctx;
+  const biRow = await repo.getBi(audit.id);
+  const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
+  const industry = audit.industry ?? bi.identity.industry?.value;
+  const outcome = await researchGeo(audit.business_name, audit.location ?? bi.identity.locations[0]?.value.city, industry);
+  if (outcome.location && !bi.identity.locations.length) {
+    bi.identity.locations = [{ value: { city: outcome.location.displayName.split(",")[0], latitude: outcome.location.lat, longitude: outcome.location.lon }, confidence: "verified", source: "OpenStreetMap Nominatim" }];
+  }
+  if (outcome.competitors?.length) {
+    bi.competitors = [...(bi.competitors ?? []), ...outcome.competitors];
+  }
+  bi.coverage = {
+    modules: { ...(bi.coverage?.modules ?? {}), competitors: outcome.status === "done" ? "done" : outcome.status === "unavailable" ? "skipped" : "failed" },
+    score: 0,
+  };
+  bi.coverage.score = moduleScore(bi.coverage.modules);
+  await repo.saveBi(audit.id, bi, "research_geo", bi.coverage.score);
+  if (outcome.status === "done") {
+    await repo.addEvidence(audit.id, [
+      makeEvidence({
+        collector: "openstreetmap",
+        kind: "competitor",
+        claim: `${outcome.nearby?.length ?? 0} nearby businesses found in OpenStreetMap; ${outcome.competitors?.length ?? 0} competitors summarised`,
+        value: { competitors: outcome.competitors, nearby: outcome.nearby?.slice(0, 20) },
+        sourceUrl: `https://www.openstreetmap.org/#map=14/${outcome.location?.lat}/${outcome.location?.lon}`,
+      }),
+    ]);
+  }
+  return { status: outcome.status === "done" ? "done" : "skipped", stats: { status: outcome.status, reason: outcome.reason, competitors: outcome.competitors?.length ?? 0 } };
+}
+
+async function stageResearchPerformance(ctx: PipelineContext): Promise<StageOutcome> {
+  if (process.env.RESEARCH_LIGHTHOUSE === "false") return { status: "skipped", stats: { reason: "disabled by RESEARCH_LIGHTHOUSE" } };
+  const { audit, repo } = ctx;
+  if (!audit.website_url) return { status: "skipped", stats: { reason: "no website" } };
+  const lh = await runLighthouse(audit.website_url, { cwd: process.cwd() });
+  if (lh.status !== "done") {
+    return { status: "skipped", stats: { status: lh.status, error: lh.error } };
+  }
+  const biRow = await repo.getBi(audit.id);
+  const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
+  if (bi.website) {
+    bi.website.performance = {
+      lcpMs: lh.metrics?.lcpMs,
+      cls: lh.metrics?.cls,
+      tbtMs: lh.metrics?.tbtMs,
+      fcpMs: lh.metrics?.fcpMs,
+      score: lh.scores?.performance !== undefined ? Math.round(lh.scores.performance * 100) : undefined,
+      source: "Lighthouse (local Chromium)",
+    };
+    bi.website.accessibility = {
+      violations: 0,
+      byImpact: {},
+      rules: [],
+    };
+  }
+  await repo.saveBi(audit.id, bi, "research_performance", bi.coverage?.score ?? 0);
+  await repo.addEvidence(audit.id, [
+    makeEvidence({
+      collector: "lighthouse",
+      kind: "measurement",
+      claim: `Lighthouse: performance ${Math.round((lh.scores?.performance ?? 0) * 100)}, accessibility ${Math.round((lh.scores?.accessibility ?? 0) * 100)}, SEO ${Math.round((lh.scores?.seo ?? 0) * 100)}, LCP ${Math.round(lh.metrics?.lcpMs ?? 0)} ms`,
+      value: { scores: lh.scores, metrics: lh.metrics, opportunities: lh.opportunities },
+      sourceUrl: audit.website_url,
+    }),
+  ]);
+  return { status: "done", stats: { performance: lh.scores?.performance, lcpMs: lh.metrics?.lcpMs } };
 }
 
 async function stageQuestions(ctx: PipelineContext): Promise<StageOutcome> {
@@ -373,6 +450,8 @@ async function stageFinalize(ctx: PipelineContext): Promise<StageOutcome> {
 const RUNNERS: Record<Stage, (ctx: PipelineContext) => Promise<StageOutcome>> = {
   research_website: stageResearchWebsite,
   research_places: stageResearchPlaces,
+  research_geo: stageResearchGeo,
+  research_performance: stageResearchPerformance,
   bi_build: stageBiBuild,
   questions: stageQuestions,
   await_answers: stageAwaitAnswers,

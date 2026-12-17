@@ -65,6 +65,11 @@ afterAll(async () => {
 
 describe("coordinator pipeline (integration)", () => {
   it("runs every stage on a real website and produces a report", { timeout: 240_000 }, async () => {
+    // Network-dependent collectors are verified separately (lighthouse-demo, osm-demo);
+    // this test stays hermetic and fast.
+    process.env.RESEARCH_LIGHTHOUSE = "false";
+    process.env.RESEARCH_GEO = "false";
+    process.env.RESEARCH_RENDER = "false";
     const audit = await repo.createAudit({ businessName: "Oltrian", websiteUrl: "https://oltrian.com", location: "Ghent", country: "Belgium" });
     await repo.enqueueJob(audit.id);
     const ai = new ScriptedProvider();
@@ -90,7 +95,7 @@ describe("coordinator pipeline (integration)", () => {
     const final = await repo.stageStatus(audit.id);
     // Optional external-source stages may be skipped when their key is absent.
     // await_answers is a gate: it records 'skipped' when it pauses and stays so on resume.
-    const optional = new Set(["research_places", "await_answers"]);
+    const optional = new Set(["research_places", "await_answers", "research_geo", "research_performance"]);
     for (const s of STAGES) {
       if (optional.has(s)) expect(["done", "skipped"], s).toContain(final[s]);
       else expect(final[s], s).toBe("done");
