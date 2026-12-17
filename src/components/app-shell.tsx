@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { brand } from "@/config/brand";
 
 export function Wordmark({ compact = false, href = "/audits" }: { compact?: boolean; href?: string }) {
   return (
     <Link href={href} className="group inline-flex items-baseline gap-2 text-forest">
-      <span className="display text-[17px] font-semibold tracking-[-0.02em]">OLTRIAN</span>
-      <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted group-hover:text-leaf-ink transition-colors">Audit</span>
+      <span className="display text-[17px] font-semibold tracking-[-0.02em]">{brand.company}</span>
+      <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted group-hover:text-leaf-ink transition-colors">{brand.product}</span>
       {!compact && <span className="ml-1 hidden h-1.5 w-1.5 rounded-full bg-lime md:inline-block" aria-hidden />}
     </Link>
   );
@@ -50,8 +51,8 @@ export function AppShell({
       <main className="mx-auto max-w-6xl px-4 pb-24 pt-8 md:px-6">{children}</main>
       <footer className="mx-auto max-w-6xl px-4 pb-10 md:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-          <span>OLTRIAN AUDIT · private operator tool</span>
-          <span>give away the intelligence · charge for the execution</span>
+          <span>{brand.wordmark} · private operator tool</span>
+          <span>{brand.tagline}</span>
         </div>
       </footer>
     </div>

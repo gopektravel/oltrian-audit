@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Instrument_Serif, Outfit, Plus_Jakarta_Sans } from "next/font/google";
+import { brand } from "@/config/brand";
 import "./globals.css";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit", display: "swap" });
@@ -8,8 +9,8 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], var
 const instrument = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-instrument", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "OLTRIAN AUDIT", template: "%s · OLTRIAN AUDIT" },
-  description: "AI business consultant: research, specialist assessments and financial intelligence for one business, in one report.",
+  title: { default: brand.wordmark, template: `%s · ${brand.wordmark}` },
+  description: brand.description,
   robots: { index: false, follow: false },
 };
 

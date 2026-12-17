@@ -80,6 +80,20 @@ services:
         condition: service_healthy
     restart: "no"
 
+  seed:
+    build:
+      context: .
+      target: runtime
+    command: ["node", "node_modules/tsx/dist/cli.mjs", "scripts/seed-demo.ts"]
+    environment:
+      AUDIT_DB: postgres
+      DATABASE_URL: postgres://audit:${POSTGRES_PASSWORD}@db:5432/audit
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["tools"]
+    restart: "no"
+
 volumes:
   audit-db:
   audit-artifacts:

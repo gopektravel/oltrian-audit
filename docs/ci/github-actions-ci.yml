@@ -1,0 +1,60 @@
+name: CI
+
+# Free-tier GitHub Actions only: public repositories get unlimited standard
+# minutes. Keep jobs short and cache dependencies.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and integration tests
+        run: npm test
+        env:
+          # Keep the integration test hermetic and free (no rendering, no network stages).
+          RESEARCH_LIGHTHOUSE: "false"
+          RESEARCH_GEO: "false"
+          RESEARCH_RENDER: "false"
+      - name: Build
+        run: npm run build
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Dependency audit (high and above)
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - name: Secret scan (history)
+        run: |
+          # Fail on obvious committed secret formats (never print the value itself).
+          if git log -p --all | grep -nE 'sbp_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY'; then
+            echo "::error::Possible secret found in git history"
+            exit 1
+          fi
+          echo "No secret patterns found"

@@ -9,13 +9,14 @@ import { Badge, Card, ConfidenceBadge, SeverityBadge } from "@/components/ui/kit
 import { formatMoney } from "@/finance/engine";
 import { ScenarioSimulator } from "@/components/report/scenario-simulator";
 import { OpportunityChart } from "@/components/report/opportunity-chart";
+import { brand } from "@/config/brand";
 
 const SPECIALIST_META: Record<string, { name: string; job: string; tone: string }> = {
-  ollie: { name: "Ollie", job: "Automation & management", tone: "#4ead79" },
-  web: { name: "Web", job: "Websites & e-commerce", tone: "#4a7fa5" },
-  spark: { name: "Spark", job: "Marketing & visibility", tone: "#c98a2b" },
-  scout: { name: "Scout", job: "Lead generation", tone: "#8a6d3b" },
-  echo: { name: "Echo", job: "Customer communication", tone: "#7d5aa5" },
+  ollie: { name: brand.specialists.ollie.name, job: brand.specialists.ollie.job, tone: "#4ead79" },
+  web: { name: brand.specialists.web.name, job: brand.specialists.web.job, tone: "#4a7fa5" },
+  spark: { name: brand.specialists.spark.name, job: brand.specialists.spark.job, tone: "#c98a2b" },
+  scout: { name: brand.specialists.scout.name, job: brand.specialists.scout.job, tone: "#8a6d3b" },
+  echo: { name: brand.specialists.echo.name, job: brand.specialists.echo.job, tone: "#7d5aa5" },
 };
 
 export function CustomerReportView({ report, mode = "shared" }: { report: CustomerReport; mode?: "shared" | "preview" }) {
@@ -26,7 +27,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
       {/* Hero */}
       <header className="pt-10 md:pt-14">
         <div className="eyebrow">
-          OLTRIAN AUDIT · business strategy {mode === "preview" ? "· preview" : ""}
+          {brand.wordmark} · business strategy {mode === "preview" ? "· preview" : ""}
         </div>
         <h1 className="display mt-4 text-[34px] leading-[1.05] text-forest md:text-[52px]">
           {report.business.name}
@@ -364,17 +365,17 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* CTA */}
         <footer className="border-t border-line pt-8 text-center">
-          <p className="display text-xl text-forest">Want OLTRIAN to implement the plan?</p>
+          <p className="display text-xl text-forest">Want {brand.company} to implement the plan?</p>
           <p className="mx-auto mt-2 max-w-lg text-[13.5px] leading-relaxed text-muted">
-            The intelligence is yours - you can implement everything here yourself. If you want it done for you, OLTRIAN implements, integrates, automates and manages it.
+            The intelligence is yours - you can implement everything here yourself. If you want it done for you, {brand.company} implements, integrates, automates and manages it.
           </p>
           {report.contact?.website && (
             <a href={report.contact.website} className="mt-4 inline-block rounded-full bg-forest px-5 py-2.5 text-sm font-medium text-ivory hover:bg-forest-soft">
-              Talk to OLTRIAN
+              Talk to {brand.company}
             </a>
           )}
           <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-            Oltrian Audit · free for prospective customers · give away the intelligence, charge for the execution
+            {brand.wordmark} · free for prospective customers · {brand.tagline}
           </p>
         </footer>
       </div>
