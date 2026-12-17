@@ -13,6 +13,8 @@ import path from "node:path";
 const base = process.argv[2] ?? "http://localhost:3300";
 const shotsIdx = process.argv.indexOf("--shots");
 const shotsDir = shotsIdx > -1 ? process.argv[shotsIdx + 1] : null;
+const extraIdx = process.argv.indexOf("--extra");
+const extraUrl = extraIdx > -1 ? process.argv[extraIdx + 1] : null;
 const token = process.env.AUDIT_OPERATOR_TOKEN ?? "dev-operator-token-change-me";
 
 const viewports = [
@@ -55,6 +57,14 @@ async function main() {
         });
         results.push({ viewport: vp.name, page: p, status: res?.status() ?? "ERR", overflow, h1, smallTargets: tiny, consoleErrors: errors.slice(0, 3) });
         if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `${vp.name}${p.replace(/\//g, "_")}.png`), fullPage: false });
+      }
+      if (extraUrl) {
+        errors.length = 0;
+        const res = await page.goto(extraUrl, { waitUntil: "networkidle", timeout: 45_000 }).catch(() => null);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        const h1 = await page.evaluate(() => document.querySelector("h1")?.textContent?.slice(0, 60) ?? null);
+        results.push({ viewport: vp.name, page: "extra", status: res?.status() ?? "ERR", overflow, h1, smallTargets: 0, consoleErrors: errors.slice(0, 3) });
+        if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `${vp.name}_extra.png`), fullPage: false });
       }
       await context.close();
     }

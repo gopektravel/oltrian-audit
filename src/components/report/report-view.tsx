@@ -8,6 +8,7 @@ import { REPORT_SECTIONS } from "@/report/customer";
 import { Badge, Card, ConfidenceBadge, SeverityBadge } from "@/components/ui/kit";
 import { formatMoney } from "@/finance/engine";
 import { ScenarioSimulator } from "@/components/report/scenario-simulator";
+import { OpportunityChart } from "@/components/report/opportunity-chart";
 
 const SPECIALIST_META: Record<string, { name: string; job: string; tone: string }> = {
   ollie: { name: "Ollie", job: "Automation & management", tone: "#4ead79" },
@@ -300,6 +301,12 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
               </Card>
             ))}
           </div>
+          {base && base.opportunities.some((o) => o.profitMonthly > 0) && (
+            <Card className="mt-4 p-5 md:p-6">
+              <div className="eyebrow mb-2">Where the value comes from (base scenario)</div>
+              <OpportunityChart items={base.opportunities.map((o) => ({ specialist: o.specialist, profit: o.profitMonthly }))} />
+            </Card>
+          )}
           {report.finance.scenarios.length > 0 && (
             <div className="mt-4">
               <ScenarioSimulator scenarios={report.finance.scenarios} currency={cur} />
