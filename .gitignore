@@ -17,3 +17,5 @@ outputs/
 # OS noise
 .DS_Store
 *.log
+.vercel
+.env*

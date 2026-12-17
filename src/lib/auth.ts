@@ -8,6 +8,7 @@
 
 import { cookies } from "next/headers";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isSupabaseOperator, supabaseConfigured } from "./supabase/server";
 
 export const OPERATOR_COOKIE = "audit_operator";
 
@@ -36,12 +37,14 @@ export function operatorCookieValue(token: string): string {
 
 /** True when the current request carries a valid operator session. */
 export async function isOperator(): Promise<boolean> {
+  // Local / portable mode: operator token cookie.
   const jar = await cookies();
   const value = jar.get(OPERATOR_COOKIE)?.value;
-  if (!value) return false;
   const configured = process.env.AUDIT_OPERATOR_TOKEN;
-  if (!configured) return false;
-  return safeEqual(value, operatorCookieValue(configured));
+  if (value && configured && safeEqual(value, operatorCookieValue(configured))) return true;
+  // Production mode: OLTRIAN Supabase account on the operator allowlist.
+  if (supabaseConfigured()) return isSupabaseOperator();
+  return false;
 }
 
 /** Gate a server action / route: throw if not operator. */

@@ -15,7 +15,10 @@ import { AuditRepository } from "./db/repository";
 const g = globalThis as typeof globalThis & { __auditDbPromise?: Promise<Db> };
 
 export function getDb(): Promise<Db> {
-  g.__auditDbPromise ??= openDb();
+  g.__auditDbPromise ??= openDb(
+    // Serverless deployments (Vercel) cannot use embedded PGlite: connect to Supabase.
+    process.env.VERCEL && process.env.DATABASE_URL ? ({ ...process.env, AUDIT_DB: "postgres" } as NodeJS.ProcessEnv) : process.env,
+  );
   return g.__auditDbPromise;
 }
 

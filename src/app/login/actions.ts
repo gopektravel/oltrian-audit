@@ -45,5 +45,26 @@ export async function loginAction(formData: FormData): Promise<void> {
 export async function logoutAction(): Promise<void> {
   const jar = await cookies();
   jar.delete(OPERATOR_COOKIE);
+  const { supabaseConfigured, createSupabaseServerClient } = await import("@/lib/supabase/server");
+  if (supabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    await supabase.auth.signOut();
+  }
   redirect("/login");
+}
+
+/** Production login with the OLTRIAN Supabase account (operator allowlist enforced). */
+export async function supabaseLoginAction(formData: FormData): Promise<void> {
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+  const next = safeNextPath(String(formData.get("next") ?? "/audits"));
+  const { createSupabaseServerClient, isSupabaseOperator } = await import("@/lib/supabase/server");
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) redirect(`/login?error=1&next=${encodeURIComponent(next)}`);
+  if (!(await isSupabaseOperator())) {
+    await supabase.auth.signOut();
+    redirect(`/login?error=3&next=${encodeURIComponent(next)}`);
+  }
+  redirect(next);
 }
