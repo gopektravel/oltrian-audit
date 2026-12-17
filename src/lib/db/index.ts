@@ -36,6 +36,15 @@ export async function openDb(env: NodeJS.ProcessEnv = process.env): Promise<Db> 
       exec: async (sql: string) => {
         await client.unsafe(sql);
       },
+      begin: async <T>(fn: (tx: { query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> }) => Promise<T>) =>
+        client.begin(async (tx) =>
+          fn({
+            query: async (sql: string, params: unknown[] = []) => {
+              const rows = await tx.unsafe(sql, params as never[]);
+              return { rows: rows as unknown as unknown[] };
+            },
+          }),
+        ) as Promise<T>,
       close: async () => {
         await client.end({ timeout: 5 });
       },
