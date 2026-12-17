@@ -23,18 +23,31 @@ const LANGUAGES: [string, string][] = [
   ["fi", "Finnish"],
 ];
 
-export function NewAuditForm() {
+export function NewAuditForm({
+  prefill,
+  scoutCompany,
+}: {
+  prefill?: { businessName?: string; websiteUrl?: string; location?: string; country?: string; industry?: string };
+  scoutCompany?: string;
+}) {
   const [state, formAction, pending] = useActionState<CreateAuditState, FormData>(createAuditAction, {});
   return (
     <Card className="mt-8 p-6 md:p-8">
       <form action={formAction} className="space-y-5">
+        {scoutCompany && <input type="hidden" name="scoutCompany" value={scoutCompany} />}
+        {scoutCompany && (
+          <div className="flex items-center gap-2 rounded-lg border border-lime bg-lime/15 px-3 py-2 text-[13px] text-forest">
+            <span className="font-mono text-[10px] uppercase tracking-wider">SCOUT</span>
+            Prefilled from prospect <strong>{scoutCompany}</strong>
+          </div>
+        )}
         <label className="block">
           <span className={label}>Business name *</span>
-          <input name="businessName" required autoFocus placeholder="Acme Plumbing" className={field} />
+          <input name="businessName" required autoFocus defaultValue={prefill?.businessName} placeholder="Acme Plumbing" className={field} />
         </label>
         <label className="block">
           <span className={label}>Website</span>
-          <input name="websiteUrl" inputMode="url" placeholder="acme.be (optional - we normalise it)" className={field} />
+          <input name="websiteUrl" inputMode="url" defaultValue={prefill?.websiteUrl} placeholder="acme.be (optional - we normalise it)" className={field} />
         </label>
         <div className="grid gap-5 md:grid-cols-2">
           <label className="block">
@@ -43,17 +56,17 @@ export function NewAuditForm() {
           </label>
           <label className="block">
             <span className={label}>Industry</span>
-            <input name="industry" placeholder="auto-detected if empty" className={field} />
+            <input name="industry" defaultValue={prefill?.industry} placeholder="auto-detected if empty" className={field} />
           </label>
         </div>
         <div className="grid gap-5 md:grid-cols-3">
           <label className="block">
             <span className={label}>City / location</span>
-            <input name="location" placeholder="Ghent" className={field} />
+            <input name="location" defaultValue={prefill?.location} placeholder="Ghent" className={field} />
           </label>
           <label className="block">
             <span className={label}>Country</span>
-            <input name="country" placeholder="Belgium" className={field} />
+            <input name="country" defaultValue={prefill?.country} placeholder="Belgium" className={field} />
           </label>
           <label className="block">
             <span className={label}>Language</span>

@@ -31,17 +31,19 @@ export async function createAuditAction(_prev: CreateAuditState, formData: FormD
   const websiteUrl = cleanUrl(String(formData.get("websiteUrl") ?? ""));
   if (formData.get("websiteUrl") && !websiteUrl) return { error: "That website URL does not look valid." };
   const mapsUrl = cleanUrl(String(formData.get("mapsUrl") ?? ""));
+  const scoutCompany = String(formData.get("scoutCompany") ?? "").trim() || null;
   const repo = await getRepo();
   const audit = await repo.createAudit({
     businessName,
     websiteUrl,
     mapsUrl,
-    source: "manual",
+    source: scoutCompany ? "scout" : "manual",
     location: String(formData.get("location") ?? "").trim() || null,
     country: String(formData.get("country") ?? "").trim() || null,
     language: String(formData.get("language") ?? "en"),
     currency: String(formData.get("currency") ?? "EUR"),
     industry: String(formData.get("industry") ?? "").trim() || null,
+    metadata: scoutCompany ? { scoutCompany } : {},
   });
   const startResearch = formData.get("startResearch") === "on";
   if (startResearch) {

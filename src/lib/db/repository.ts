@@ -610,4 +610,22 @@ export class AuditRepository {
     const row = await this.db.one<{ document: Record<string, unknown> }>("select document from audit_commercial where audit_id = $1", [auditId]);
     return row?.document ?? null;
   }
+
+  // ---------------------------------------------------------------- scout linking
+
+  /** Read-only SCOUT directory (exists only in the OLTRIAN deployment, not in forks). */
+  async scoutDirectory(search?: string, limit = 25): Promise<{ company: string; website: string | null; country: string | null; industry: string | null; service_to_sell: string | null; fit_score: string | null; status: string | null }[]> {
+    const exists = await this.db.one("select 1 from information_schema.views where table_name = 'audit_scout_directory'");
+    if (!exists) return [];
+    const like = `%${(search ?? "").trim()}%`;
+    return search
+      ? this.db.many("select * from audit_scout_directory where company ilike $1 order by company limit $2", [like, limit])
+      : this.db.many("select * from audit_scout_directory order by company limit $1", [limit]);
+  }
+
+  async getScoutProspect(company: string): Promise<Record<string, unknown> | null> {
+    const exists = await this.db.one("select 1 from information_schema.views where table_name = 'audit_scout_directory'");
+    if (!exists) return null;
+    return this.db.one("select * from audit_scout_directory where company = $1 limit 1", [company]);
+  }
 }
