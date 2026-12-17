@@ -20,3 +20,4 @@ outputs/
 .vercel
 .env*
 continuation-arm.json
+docs/INTERNAL-STATUS-NOT-FOR-PUBLICATION.md
