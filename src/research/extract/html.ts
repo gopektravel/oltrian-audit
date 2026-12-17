@@ -4,6 +4,7 @@
  */
 
 import * as cheerio from "cheerio";
+import { matchFingerprints } from "./fingerprints";
 
 export interface ExtractedPage {
   url: string;
@@ -63,45 +64,17 @@ function detectTech(html: string, headers: Record<string, string>): { technologi
   const technologies: ExtractedPage["technologies"] = [];
   const analytics: string[] = [];
   const tracking: string[] = [];
-  const add = (name: string, category: string, confidence: "verified" | "inferred" = "inferred") => technologies.push({ name, category, confidence });
   const h = html.toLowerCase();
-  const server = (headers["server"] ?? "").toLowerCase();
-  const powered = (headers["x-powered-by"] ?? "").toLowerCase();
-
-  if (h.includes("_next/static") || h.includes("__next_data__")) add("Next.js", "framework", "verified");
-  if (h.includes("_nuxt/")) add("Nuxt", "framework", "verified");
-  if (h.includes("wp-content") || h.includes("wp-json")) add("WordPress", "cms", "verified");
-  if (h.includes("cdn.shopify.com") || h.includes("shopify")) add("Shopify", "ecommerce", "verified");
-  if (h.includes("woocommerce")) add("WooCommerce", "ecommerce", "verified");
-  if (h.includes("wix.com") || h.includes("wixstatic")) add("Wix", "website builder", "verified");
-  if (h.includes("squarespace")) add("Squarespace", "website builder", "verified");
-  if (h.includes("webflow")) add("Webflow", "website builder", "inferred");
-  if (h.includes("hubspot")) add("HubSpot", "crm/marketing", "inferred");
-  if (h.includes("calendly")) add("Calendly", "booking", "verified");
-  if (h.includes("intercom")) add("Intercom", "chat", "verified");
-  if (h.includes("crisp.chat")) add("Crisp", "chat", "verified");
-  if (h.includes("tawk.to")) add("Tawk.to", "chat", "verified");
-  if (h.includes("drift.com") || h.includes("driftt.com")) add("Drift", "chat", "inferred");
-  if (h.includes("mailchimp")) add("Mailchimp", "email marketing", "inferred");
-  if (h.includes("klaviyo")) add("Klaviyo", "email marketing", "inferred");
-  if (h.includes("stripe")) add("Stripe", "payments", "inferred");
-  if (h.includes("mollie")) add("Mollie", "payments", "inferred");
-  if (h.includes("cloudflare") || server.includes("cloudflare")) add("Cloudflare", "cdn", "inferred");
-  if (powered) add(powered.split(",")[0].trim(), "server", "verified");
-  if (server && !server.includes("cloudflare")) add(server.split("/")[0], "web server", "verified");
-
-  if (h.includes("googletagmanager") || h.includes("gtag/js")) {
-    analytics.push(h.includes("gtag/js") ? "Google Analytics (gtag)" : "Google Tag Manager");
+  const scripts = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]);
+  for (const t of matchFingerprints({ html, headers, scripts })) {
+    technologies.push({ name: t.name, category: t.category, confidence: "inferred" });
+    if (t.category === "analytics") analytics.push(t.name);
+    if (t.category === "tracking" || t.category === "advertising") tracking.push(t.name);
   }
-  if (/ga\(/.test(html) || h.includes("google-analytics.com")) analytics.push("Google Analytics (Universal)");
-  if (h.includes("plausible.io")) analytics.push("Plausible");
-  if (h.includes("matomo") || h.includes("piwik")) analytics.push("Matomo");
-  if (h.includes("clarity.ms")) analytics.push("Microsoft Clarity");
-  if (h.includes("hotjar")) analytics.push("Hotjar");
-  if (h.includes("fbq(") || h.includes("connect.facebook.net")) tracking.push("Meta Pixel");
-  if (h.includes("_linkedin_partner_id") || h.includes("snap.licdn.com")) tracking.push("LinkedIn Insight");
-  if (h.includes("googlesyndication") || h.includes("adsbygoogle")) tracking.push("Google Ads");
-  if (h.includes("tiktok.com/embed") || h.includes("analytics.tiktok.com")) tracking.push("TikTok Pixel");
+  const powered = (headers["x-powered-by"] ?? "").toLowerCase();
+  if (powered) technologies.push({ name: powered.split(",")[0].trim(), category: "server", confidence: "verified" });
+
+  if (h.includes("googletagmanager") && !analytics.length) analytics.push("Google Tag Manager");
 
   return { technologies: dedupeBy(technologies, (t) => t.name), analytics: [...new Set(analytics)], tracking: [...new Set(tracking)] };
 }
