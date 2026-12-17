@@ -43,6 +43,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                 That token is not valid. Check with the operator configuration.
               </p>
             )}
+            {params.error === "2" && (
+              <p role="alert" className="text-[13px] text-rust">
+                Too many attempts. Wait a few minutes and try again.
+              </p>
+            )}
             <Button type="submit" className="w-full" size="lg">
               Enter the audit desk
             </Button>

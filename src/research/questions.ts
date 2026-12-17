@@ -96,7 +96,7 @@ function communicationQuestions(bi: BusinessIntelligence): GeneratedQuestion[] {
     }),
     q("receptionist_cost", "communication", "What do you pay monthly for reception/answering, if anything?", "Distinguishes cost savings from capacity gains.", "currency", 65, { financialKey: "receptionistCostMonthly" }),
     q("after_hours", "communication", "Do customers need to reach you outside opening hours?", "Drives after-hours coverage recommendations.", "boolean", 60),
-    ...(bi.maps?.found ? [] : [q("offers_phone", "communication", "Is phone the main way customers reach you?", "We could not verify a Google Business Profile; contact channels matter mort.", "boolean", 58)]),
+    ...(bi.maps?.found ? [] : [q("offers_phone", "communication", "Is phone the main way customers reach you?", "We could not verify a Google Business Profile; contact channels matter more.", "boolean", 58)]),
   ];
 }
 
@@ -121,9 +121,7 @@ function marketingQuestions(bi: BusinessIntelligence): GeneratedQuestion[] {
         { value: "neither", label: "Neither - focus elsewhere" },
       ],
     }),
-    ...(bi.maps?.found
-      ? []
-      : [q("google_profile", "visibility", "Do you have a Google Business Profile (the listing on Google Maps)?", "Local visibility depends on it and we could not verify one.", "boolean", 78)]),
+    ...(bi.maps?.found ? [] : [q("google_profile", "visibility", "Do you have a Google Business Profile (the listing on Google Maps)?", "Local visibility depends on it and we could not verify one.", "boolean", 78)]),
   ];
 }
 

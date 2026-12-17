@@ -1,20 +1,88 @@
 /**
  * Shared report + presentation rendering.
- * The report document is generated server-side; this module decides what a
- * customer is allowed to see (no internal notes, no commercial assessment,
- * no review internals) so internal data can never leak through the payload.
+ *
+ * The customer payload is an explicit ALLOWLIST, not a denylist: only fields
+ * chosen here can ever reach a customer. Internal notes, commercial assessment,
+ * review internals, raw question answers and financial inputs stay server-side.
  */
 
 import type { ReportDocument } from "./document";
 
-export interface CustomerReport extends Omit<ReportDocument, "review"> {
-  review?: { verdict: string };
+export interface CustomerReport {
+  schemaVersion: number;
+  generatedAt: string;
+  business: Pick<ReportDocument["business"], "name" | "website" | "industry" | "location" | "language" | "currency">;
+  executiveSummary: string;
+  headline?: ReportDocument["headline"];
+  objectives: string[];
+  strengths: string[];
+  weaknesses: string[];
+  digitalReadiness: ReportDocument["digitalReadiness"];
+  website?: ReportDocument["website"];
+  specialists: ReportDocument["specialists"];
+  opportunities: ReportDocument["opportunities"];
+  synthesis: Pick<ReportDocument["synthesis"], "sequencing" | "recommendedSpecialists" | "unnecessarySpecialists" | "dependencies" | "conflicts">;
+  finance: {
+    currency: string;
+    scenarios: ReportDocument["finance"]["scenarios"];
+    baseline?: ReportDocument["finance"]["baseline"];
+    assumptions: string[];
+    limitations: string[];
+  };
+  swot: ReportDocument["swot"];
+  roadmap: ReportDocument["roadmap"];
+  evidence: ReportDocument["evidence"];
+  limitations: string[];
+  contact?: ReportDocument["contact"];
 }
 
-/** Strip everything customer-unsafe. Returns a new document. */
+/**
+ * Strip everything customer-unsafe. Only the fields listed here are copied.
+ * Deliberately excluded: review internals, finance.inputsSummary, question answers,
+ * internal notes, commercial assessment.
+ */
 export function toCustomerReport(doc: ReportDocument): CustomerReport {
-  const { review, ...rest } = doc;
-  return { ...rest, review: review ? { verdict: review.verdict } : undefined };
+  return {
+    schemaVersion: doc.schemaVersion,
+    generatedAt: doc.generatedAt,
+    business: {
+      name: doc.business.name,
+      website: doc.business.website,
+      industry: doc.business.industry,
+      location: doc.business.location,
+      language: doc.business.language,
+      currency: doc.business.currency,
+    },
+    executiveSummary: doc.executiveSummary,
+    headline: doc.headline,
+    objectives: doc.objectives,
+    strengths: doc.strengths,
+    weaknesses: doc.weaknesses,
+    digitalReadiness: doc.digitalReadiness,
+    website: doc.website,
+    specialists: doc.specialists,
+    opportunities: doc.opportunities,
+    synthesis: {
+      sequencing: doc.synthesis.sequencing,
+      recommendedSpecialists: doc.synthesis.recommendedSpecialists,
+      unnecessarySpecialists: doc.synthesis.unnecessarySpecialists,
+      dependencies: doc.synthesis.dependencies,
+      // Trade-offs between specialists are customer-relevant strategy.
+      conflicts: doc.synthesis.conflicts,
+    },
+    finance: {
+      currency: doc.finance.scenarios[0]?.currency ?? doc.business.currency,
+      scenarios: doc.finance.scenarios,
+      baseline: doc.finance.baseline,
+      assumptions: doc.finance.assumptions,
+      limitations: doc.finance.limitations,
+    },
+    swot: doc.swot,
+    roadmap: doc.roadmap,
+    evidence: doc.evidence,
+    limitations: doc.limitations,
+    contact: doc.contact,
+  };
 }
 
 /** Sections shown in customer navigation (single numeric nav). */

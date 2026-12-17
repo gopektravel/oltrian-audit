@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getRepo } from "@/lib/server";
 import { Badge, Button, Card, Meta, ProgressBar, SectionTitle, Stat, StatusPill } from "@/components/ui/kit";
+import { formatMoney } from "@/finance/engine";
 import { STAGE_LABELS, STAGES } from "@/coordinator/pipeline";
 import { AuditControls } from "./audit-controls";
 import { addNoteAction } from "../actions";
@@ -123,7 +124,7 @@ export default async function AuditOverviewPage({ params }: { params: Promise<{ 
           <div className="eyebrow mb-4">At a glance</div>
           <div className="grid grid-cols-2 gap-5">
             <Stat label="Stages done" value={`${doneStages}/${STAGES.length}`} />
-            <Stat label="AI cost" value={totalCost === 0 ? "€0" : `€${totalCost.toFixed(2)}`} hint="this audit" />
+            <Stat label="AI cost" value={totalCost === 0 ? formatMoney(0, audit.currency) : formatMoney(totalCost, audit.currency)} hint="this audit" />
             <Stat label="Review rounds" value={reviews.length} hint={reviews.at(-1)?.verdict} />
             <Stat label="Questions" value={`${answered}/${questions.length}`} />
           </div>

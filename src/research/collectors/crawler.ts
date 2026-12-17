@@ -114,24 +114,23 @@ export function normalizeUrl(raw: string): string | null {
 /** Rendered page capture with a shared browser; loaded lazily so non-rendering runs never import it. */
 async function openRenderer(opts: { headless: boolean; screenshotDir?: string }) {
   const { chromium } = await import("playwright");
+  const { guardBrowserContext } = await import("../net/browser-guard");
   const browser = await chromium.launch({ headless: opts.headless, args: ["--disable-dev-shm-usage", "--no-sandbox"] });
   return {
     browser,
     async capture(url: string, timeoutMs: number, screenshotPath?: string) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, userAgent: "OltrianAuditBot/1.0" });
+      const guard = await guardBrowserContext(context);
       const page = await context.newPage();
       const started = Date.now();
       try {
-        // SSRF guard for the rendered browser too: block private network requests.
-        const { isPublicIpForTest } = await import("../net/safe-fetch");
-        void isPublicIpForTest;
         const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
         await page.waitForTimeout(800);
         const html = await page.content();
         if (screenshotPath) {
           await page.screenshot({ path: screenshotPath, fullPage: false });
         }
-        return { status: response?.status() ?? 0, html, loadMs: Date.now() - started };
+        return { status: response?.status() ?? 0, html, loadMs: Date.now() - started, blockedRequests: guard.blocked };
       } finally {
         await context.close();
       }
@@ -219,13 +218,17 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
       const jsHeavy = html.length < 6000 || !/<\/body>/i.test(html);
       if (renderer && (job.depth === 0 || jsHeavy)) {
         try {
-          screenshotPath = opts.screenshotDir ? `${opts.screenshotDir}/page-${renderedCount++}.png` : undefined;
+          const shotIndex = pages.length;
+          screenshotPath = opts.screenshotDir ? `${opts.screenshotDir}/page-${shotIndex}.png` : undefined;
           const r = await renderer.capture(job.url, timeoutMs, screenshotPath);
-          if (r.html && r.html.length > html.length * 0.8) {
+          // Only trust rendered HTML for the same URL we fetched safely (no cross-origin swap).
+          if (r.html && r.html.length > html.length * 0.8 && r.blockedRequests.length === 0) {
             html = r.html;
             status = r.status || status;
             rendered = true;
             loadMs = r.loadMs;
+          } else if (r.blockedRequests.length > 0) {
+            errors.push(`render ${job.url}: ${r.blockedRequests.length} request(s) blocked by SSRF guard; kept static HTML`);
           }
         } catch (e) {
           errors.push(`render ${job.url}: ${(e as Error).message}`);
@@ -256,7 +259,6 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
     }
   }
 
-  let renderedCount = 0;
   try {
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
   } finally {

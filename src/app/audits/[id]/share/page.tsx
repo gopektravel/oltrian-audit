@@ -4,6 +4,7 @@ import { getRepo } from "@/lib/server";
 import { Badge, Button, Card, SectionTitle } from "@/components/ui/kit";
 import { createShareAction, revokeShareAction } from "../../actions";
 import { CopyField } from "./copy-field";
+import { shareIsActive } from "@/lib/share";
 
 export default async function SharePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -59,13 +60,13 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
         ) : (
           <ul className="divide-y divide-line">
             {shares.map((s) => {
-              const active = !s.revoked_at && (!s.expires_at || new Date(s.expires_at) > new Date());
+              const active = shareIsActive(s);
               return (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
                   <div>
                     <div className="flex items-center gap-2 text-sm">
                       <span className="font-medium text-charcoal">{s.label ?? "Untitled link"}</span>
-                      <Badge tone={active ? "leaf" : "neutral"}>{s.revoked_at ? "revoked" : s.expires_at && new Date(s.expires_at) < new Date() ? "expired" : "active"}</Badge>
+                      <Badge tone={active ? "leaf" : "neutral"}>{s.revoked_at ? "revoked" : active ? "active" : "expired"}</Badge>
                     </div>
                     <div className="mt-0.5 font-mono text-[11px] text-muted">
                       created {new Date(s.created_at).toLocaleDateString()} · {s.view_count} views

@@ -117,6 +117,18 @@ export function parseOpenCodeOutput(stdout: string): { text: string; sessionId?:
   return { text: text.trim(), sessionId, cost, inputTokens, outputTokens, error };
 }
 
+/** Environment variables the AI subprocess may inherit. Everything else (operator
+ * token, database URL, API keys) is withheld so a prompt-injected page cannot read
+ * or exfiltrate them through the model process. */
+export function aiSubprocessEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const allowed = ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR"];
+  const out: Record<string, string> = {};
+  for (const k of allowed) if (base[k] !== undefined) out[k] = base[k] as string;
+  // Model selection is configuration, not a secret.
+  for (const k of ["AI_MODEL", "AI_MODEL_FALLBACKS", "OPENCODE_DISABLE_MODELS_FETCH"]) if (base[k] !== undefined) out[k] = base[k] as string;
+  return out;
+}
+
 export class OpenCodeCliProvider implements AiProvider {
   readonly name = "opencode";
   private readonly opts: OpenCodeCliOptions;
@@ -158,7 +170,8 @@ export class OpenCodeCliProvider implements AiProvider {
     return new Promise((resolve, reject) => {
       const child = spawn(binary, args, {
         cwd: this.opts.cwd ?? process.cwd(),
-        env: { ...process.env, ...(this.opts.env ?? {}), OPENCODE_TERMINAL: "1" },
+        // Withhold secrets from the model subprocess; it only needs its own config.
+        env: { ...aiSubprocessEnv(), ...(this.opts.env ?? {}), OPENCODE_TERMINAL: "1" } as NodeJS.ProcessEnv,
         stdio: ["ignore", "pipe", "pipe"],
       });
       let stdout = "";

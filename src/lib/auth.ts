@@ -23,6 +23,13 @@ export function verifyOperatorToken(submitted: string, configured = process.env.
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Constant-time compare of two hex digests (cookie check). */
+export function safeEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
 export function operatorCookieValue(token: string): string {
   return tokenHash(token);
 }
@@ -34,7 +41,7 @@ export async function isOperator(): Promise<boolean> {
   if (!value) return false;
   const configured = process.env.AUDIT_OPERATOR_TOKEN;
   if (!configured) return false;
-  return value === operatorCookieValue(configured);
+  return safeEqual(value, operatorCookieValue(configured));
 }
 
 /** Gate a server action / route: throw if not operator. */

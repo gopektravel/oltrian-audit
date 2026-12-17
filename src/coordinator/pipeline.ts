@@ -125,7 +125,9 @@ async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> 
     await repo.addEvidence(audit.id, [
       makeEvidence({ collector: "places", kind: "map", claim: `Google Maps presence: rating ${outcome.maps.rating ?? "n/a"} from ${outcome.maps.reviewCount ?? 0} reviews`, value: outcome.maps as unknown as Record<string, unknown>, sourceUrl: "https://maps.google.com" }),
     ]);
-    await repo.updateAudit(audit.id, { maps_url: audit.maps_url ?? undefined });
+    if (!audit.maps_url && outcome.maps.website) {
+      await repo.updateAudit(audit.id, { maps_url: outcome.maps.website });
+    }
   }
   return { status: outcome.status === "done" ? "done" : "skipped", stats: { status: outcome.status, reason: outcome.reason } };
 }
@@ -263,10 +265,10 @@ async function stageReview(ctx: PipelineContext): Promise<StageOutcome> {
   const bi = (await repo.getBi(audit.id))!.document;
   const assessments = await repo.getAssessments(audit.id);
   const synthesis = (await repo.getStagePayload(audit.id, "synthesis")) as never;
-  const round = 1;
-  const { review, usage } = await runReview(ai, bi, assessments, synthesis, round);
-  await repo.recordUsage(audit.id, { stage: "review", ...usageFields(usage) });
-  await repo.saveReview(audit.id, round, review.verdict, review.objections);
+  const reviewRound = (await repo.listReviews(audit.id)).length + 1;
+  const { review, usage } = await runReview(ai, bi, assessments, synthesis, reviewRound);
+  await repo.recordUsage(audit.id, { stage: `review-${reviewRound}`, ...usageFields(usage) });
+  await repo.saveReview(audit.id, reviewRound, review.verdict, review.objections);
   await repo.saveStagePayload(audit.id, "review", review as unknown as Record<string, unknown>);
   if (!reviewAllowsSharing(review)) {
     // Non-fatal: the report is still produced, but flagged as needing fixes before sharing.
@@ -291,8 +293,12 @@ async function stageFinance(ctx: PipelineContext): Promise<StageOutcome> {
     return buildScenario(o, inputs, assumptions);
   });
   for (const s of scenarios) {
-    await repo.saveScenario(audit.id, `${s.profile} baseline`, s.profile === "base", { adoption: s.adoption, horizonMonths: s.horizonMonths }, s);
+    void s;
   }
+  await repo.replaceBaselineScenarios(
+    audit.id,
+    scenarios.map((s) => ({ label: `${s.profile} baseline`, assumptions: { adoption: s.adoption, horizonMonths: s.horizonMonths }, results: s })),
+  );
   await repo.saveStagePayload(audit.id, "finance_inputs", inputs as unknown as Record<string, unknown>);
   return { status: "done", stats: { profitMonthly: scenarios[1].totals.profitMonthly, paybackMonths: scenarios[1].totals.paybackMonths } };
 }

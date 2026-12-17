@@ -156,7 +156,7 @@ export function calcWebConversion(
   const visitors = inputs.monthlyVisitors ?? 0;
   const conv = inputs.currentConversionRate;
   const aov = inputs.averageTransactionValue ?? inputs.averageDealValue;
-  if (!visitors || conv === undefined || !aov) {
+  if (!Number.isFinite(visitors) || visitors <= 0 || conv === undefined || !Number.isFinite(conv) || aov === undefined || !Number.isFinite(aov) || aov <= 0) {
     r.warnings.push("Needs monthly visitors, current conversion rate and average transaction value.");
     return r;
   }

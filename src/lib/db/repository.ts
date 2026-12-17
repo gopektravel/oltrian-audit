@@ -256,12 +256,25 @@ export class AuditRepository {
       [auditId],
     );
     if (existing) return existing; // duplicate prevention
+    // A paused audit resumes its previous job instead of stacking a second one.
+    const paused = await this.db.one<JobRecord>(
+      "select * from audit_jobs where audit_id = $1 and status = 'succeeded' order by created_at desc limit 1",
+      [auditId],
+    );
+    const waiting = await this.db.one("select 1 from audits where id = $1 and status = 'awaiting_answers'", [auditId]);
+    if (paused && waiting) {
+      const resumed = await this.db.one<JobRecord>(
+        "update audit_jobs set status = 'queued', run_after = now(), error = null, finished_at = null, updated_at = now() where id = $1 returning *",
+        [paused.id],
+      );
+      if (resumed) return resumed;
+    }
     const row = await this.db.one<JobRecord>(
       "insert into audit_jobs (audit_id, kind, priority) values ($1,$2,$3) returning *",
       [auditId, kind, priority],
     );
     if (!row) throw new Error("failed to enqueue job");
-    await this.db.query("update audits set status = 'queued', version = version + 1 where id = $1 and status in ('draft','failed','ready')", [auditId]);
+    await this.db.query("update audits set status = 'queued', version = version + 1 where id = $1 and status in ('draft','failed','ready','awaiting_answers')", [auditId]);
     return row;
   }
 
@@ -457,6 +470,19 @@ export class AuditRepository {
     return row.id;
   }
 
+  /** Replace all baseline scenarios atomically (re-runs never duplicate them). */
+  async replaceBaselineScenarios(auditId: string, scenarios: { label: string; assumptions: unknown; results: unknown }[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.query("delete from audit_scenarios where audit_id = $1 and is_baseline", [auditId]);
+      for (const s of scenarios) {
+        await tx.query(
+          "insert into audit_scenarios (audit_id, label, is_baseline, assumptions, results, created_by) values ($1,$2,true,$3,$4,'system')",
+          [auditId, s.label, JSON.stringify(s.assumptions), JSON.stringify(s.results)],
+        );
+      }
+    });
+  }
+
   async listScenarios(auditId: string): Promise<{ id: string; label: string; is_baseline: boolean; assumptions: unknown; results: unknown; created_at: string }[]> {
     return this.db.many("select id, label, is_baseline, assumptions, results, created_at from audit_scenarios where audit_id = $1 order by created_at desc", [auditId]);
   }
@@ -505,7 +531,8 @@ export class AuditRepository {
   }
 
   async findShareByHash(tokenHash: string): Promise<ShareRow | null> {
-    return this.db.one<ShareRow>("select * from audit_shares where token_hash = $1", [tokenHash]);
+    // Filter revocation/expiry in SQL as well as in the caller (defence in depth).
+    return this.db.one<ShareRow>("select * from audit_shares where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())", [tokenHash]);
   }
 
   async recordShareView(id: string): Promise<void> {

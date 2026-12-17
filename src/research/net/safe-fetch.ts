@@ -155,15 +155,20 @@ function requestOnce(
       (res) => {
         const chunks: Buffer[] = [];
         let total = 0;
+        let overflow = false;
         res.on("data", (c: Buffer) => {
           total += c.length;
           if (total > maxBytes) {
+            overflow = true;
             req.destroy(new Error(`Response exceeds ${maxBytes} bytes`));
             return;
           }
           chunks.push(c);
         });
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        res.on("end", () => {
+          if (overflow) return reject(new Error(`Response exceeds ${maxBytes} bytes`));
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
+        });
         res.on("error", reject);
       },
     );
@@ -181,7 +186,7 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Pr
   let url = validateTargetUrl(rawUrl, opts.allowedPorts);
   let last: { status: number; headers: http.IncomingHttpHeaders; body: Buffer } | null = null;
 
-  for (let hop = 0; hop <= maxRedirects; hop++) {
+  for (let hop = 0; hop < maxRedirects; hop++) {
     const ip = await resolveSafe(url);
     last = await requestOnce(url, ip, opts);
     const location = last.headers.location;
@@ -193,8 +198,10 @@ export async function safeFetch(rawUrl: string, opts: SafeFetchOptions = {}): Pr
     }
     break;
   }
-
   if (!last) throw new Error("No response");
+  if (last.status >= 300 && last.status < 400 && last.headers.location) {
+    throw new Error(`Too many redirects (>${maxRedirects})`);
+  }
   const headers: Record<string, string | string[]> = {};
   for (const [k, v] of Object.entries(last.headers)) if (v !== undefined) headers[k] = v;
   return {

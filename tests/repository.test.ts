@@ -103,9 +103,11 @@ describe("audit repository", () => {
     expect(found?.id).toBe(share.id);
     await repo.recordShareView(share.id);
     await repo.revokeShare(a.id, share.id);
-    const after = await repo.findShareByHash("hash-abc");
-    expect(after?.revoked_at).not.toBeNull();
-    expect(after?.view_count).toBe(1);
+    // revoked shares are no longer resolvable through the public lookup
+    expect(await repo.findShareByHash("hash-abc")).toBeNull();
+    const raw = await db.one<{ revoked_at: string | null; view_count: number }>("select revoked_at, view_count from audit_shares where id = $1", [share.id]);
+    expect(raw?.revoked_at).not.toBeNull();
+    expect(raw?.view_count).toBe(1);
   });
 
   it("keeps baseline scenarios alongside simulations", async () => {

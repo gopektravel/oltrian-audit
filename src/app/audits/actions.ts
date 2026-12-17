@@ -164,8 +164,15 @@ export async function createShareAction(auditId: string, formData: FormData): Pr
   await repo.createShare(auditId, hash, label ?? undefined, expiresAt);
   await repo.setStatus(auditId, "shared");
   // Show the token once via a cookie so the operator can copy it (never stored raw).
+  // Cookie is short-lived, httpOnly, sameSite=lax and secure in production.
   const { cookies } = await import("next/headers");
-  (await cookies()).set(`audit_last_share_${auditId}`, token, { httpOnly: true, sameSite: "lax", maxAge: 300, path: "/" });
+  (await cookies()).set(`audit_last_share_${auditId}`, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 300,
+    path: "/",
+  });
   revalidatePath(`/audits/${auditId}/share`);
 }
 

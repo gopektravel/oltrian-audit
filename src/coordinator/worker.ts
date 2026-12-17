@@ -101,6 +101,7 @@ export class Coordinator {
       const jobNow = await this.repo.getJob(job.id);
       if (jobNow && jobNow.attempts < jobNow.max_attempts) {
         await this.repo.retryJob(job.id, 30 * jobNow.attempts);
+        await this.repo.setStatus(audit.id, "queued");
         this.log(`[${audit.id.slice(0, 8)}] retry scheduled: ${msg}`);
       } else {
         await this.repo.finishJob(job.id, "failed", msg);

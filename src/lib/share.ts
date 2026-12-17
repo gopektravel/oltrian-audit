@@ -20,3 +20,5 @@ export function shareIsActive(share: { revoked_at: string | null; expires_at: st
   if (share.expires_at && new Date(share.expires_at) <= now) return false;
   return true;
 }
+
+export const SQL_ACTIVE_SHARE = "revoked_at is null and (expires_at is null or expires_at > now())";
