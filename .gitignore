@@ -19,3 +19,4 @@ outputs/
 *.log
 .vercel
 .env*
+continuation-arm.json

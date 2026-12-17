@@ -193,6 +193,46 @@ describe("unified scenario", () => {
     expect(s.warnings.join(" ")).toMatch(/spare capacity|exceeds spare/i);
   });
 
+  it("cross-fluffy: two customer-generating opportunities never exceed spare capacity together", () => {
+    // Web conversion and acquisition both add customers through the same funnel.
+    const shared = inputs({
+      monthlyVisitors: 20000,
+      currentConversionRate: 0.02,
+      averageTransactionValue: 500,
+      grossMargin: 0.5,
+      customerAcquisitionCost: 200,
+      monthlyCustomers: 30,
+      closeRate: 0.5,
+      appointmentCapacityMonthly: 105,
+      currentAppointmentsMonthly: 100,
+    });
+    const opps = computeAllOpportunities(shared);
+    const uncappedCustomers =
+      (opps.find((o) => o.id === "web_conversion")?.inputs.additionalCustomers as number ?? 0) +
+      (opps.find((o) => o.id === "acquisition")?.inputs.customers as number ?? 0) * 0.1;
+    expect(uncappedCustomers).toBeGreaterThan(5); // both genuinely want more than the 5 spare slots
+    const s = buildScenario(opps, shared, { adoption: 1, horizonMonths: 12, profile: "base", countCapacityAsProfit: false });
+    const revenueOpps = s.opportunities.filter((o) => o.netMonthly > 0 && o.specialist !== "ollie");
+    const extraCustomers = revenueOpps.reduce((sum, o) => sum + o.netMonthly / 500, 0);
+    expect(extraCustomers).toBeLessThanOrEqual(5 + 0.001);
+  });
+
+  it("cross-fluffy: capacity hours are not also counted as cash", () => {
+    const spare = inputs({
+      adminTasks: [task({})],
+      hourlyLaborCost: 30,
+      weeklyWorkingHours: 25, // spare capacity
+      missedCallsPerMonth: 10,
+      averageTransactionValue: 100,
+      closeRate: 0.5,
+    });
+    const s = buildScenario(computeAllOpportunities(spare), spare, { adoption: 1, horizonMonths: 12, profile: "base", countCapacityAsProfit: false });
+    const automation = s.opportunities.find((o) => o.id === "automation");
+    expect(automation?.capacityHoursMonthly).toBeGreaterThan(0);
+    expect(automation?.cashMonthly).toBe(0);
+    expect(s.warnings.join(" ")).toMatch(/capacity is not counted as profit/i);
+  });
+
   it("computes ROI and payback only with implementation cost", () => {
     const s = buildScenario(computeAllOpportunities(baseInputs), baseInputs, { adoption: 0.8, horizonMonths: 12, profile: "base", countCapacityAsProfit: false });
     expect(s.totals.roiPercent).not.toBeNull();
