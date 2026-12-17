@@ -14,12 +14,13 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
           // Next injects inline bootstrap scripts, so 'unsafe-inline' is required for script-src
-          // unless a nonce strategy is adopted. Everything else is locked to self.
+          // unless a nonce strategy is adopted. React's dev mode also needs eval(); it is
+          // allowed only in development so production stays strict.
           {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline'",
+              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "font-src 'self' data:",
