@@ -1,0 +1,19 @@
+# deps
+node_modules/
+# build output
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+# local state and data
+.data/
+artifacts/
+outputs/
+# env and secrets
+.env
+.env.*
+!env.example
+# OS noise
+.DS_Store
+*.log

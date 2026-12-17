@@ -1,0 +1,84 @@
+# Technical decisions
+
+Each entry: decision, alternatives, reason, cost if wrong.
+
+## D-001 Web framework: Next.js 16.5.3 (App Router) + React 19 + TypeScript
+
+- Alternatives: Vite + React SPA with a separate API; SvelteKit; plain Express + templates.
+- Reason: matches existing OLTRIAN frontend architecture, server components keep internal
+  data server-side by default, route handlers give us API endpoints for the coordinator,
+  and it deploys to Vercel or `next start` on the VPS unchanged.
+- Cost if wrong: framework-level rewrite of UI only; domain/finance/research code is
+  framework-independent TypeScript.
+
+## D-002 Styling: Tailwind CSS v4 (CSS-first `@theme`) with OLTRIAN tokens
+
+- Alternatives: vanilla CSS modules, styled-components, Panda CSS.
+- Reason: v4 has zero config file, tokens live in one `globals.css`, and OLTRIAN already uses
+  Tailwind v3.4 in marketing app. Tokens: forest #153D2E, lime #C8F36A, ivory #F7F6EF,
+  leaf #4EAD79, charcoal #222622, muted #5F6A61.
+- Cost if wrong: class-level restyle, no data impact.
+
+## D-003 Database: Postgres everywhere - Supabase (production) / PGlite embedded (local, tests)
+
+- Alternatives: SQLite-only local, Mongo, file-based store.
+- Reason: Supabase is mandated as central DB for OLTRIAN; PGlite is real Postgres compiled to
+  WASM so the same SQL/migrations run locally with zero services, keeping the repo portable
+  and tests hermetic. One SQL dialect, no drift.
+- Data access through a narrow typed repository layer (`src/lib/db`) so the driver
+  (PGlite vs postgres-js) is swappable by env.
+- Cost if wrong: repository layer isolates the blast radius.
+
+## D-004 Job queue: Postgres table with transactional claim (`FOR UPDATE SKIP LOCKED`)
+
+- Alternatives: Redis/BullMQ, pg-boss, Temporal, in-memory.
+- Reason: no new service on the VPS, durable by default, idempotent claiming, easy to
+  inspect in the workspace UI. PGlite does not need SKIP LOCKED locally (single process).
+- Cost if wrong: queue logic is one module; swapping to pg-boss later is contained.
+
+## D-005 Research crawling: own bounded crawler on Playwright (rendered pages) + cheerio (HTML)
+
+- Alternatives: Crawl4AI (Python, extra runtime), Firecrawl (paid API), Crawlee (heavy),
+  Puppeteer.
+- Reason: Playwright browsers are already installed on this VPS; we need screenshots and
+  rendered DOM anyway; own crawler gives explicit bounds, SSRF protection and
+  robots.txt politeness control. Cheerio for cheap static parsing.
+- Cost if wrong: crawler is a replaceable module (`src/research/collectors/crawler.ts`).
+
+## D-006 AI provider: OpenCode CLI (`opencode run --standalone --format json`) behind an adapter
+
+- Alternatives: direct provider APIs (need keys), local Ollama (no models installed),
+  SDK/HTTP to the running server (auth-gated; CLI is documented and stable).
+- Reason: verified working on this VPS with free models and JSONL output carrying
+  sessionID/cost/tokens; `--standalone` isolates each audit in its own private server so
+  production research never shares the operator's development session. Adapter interface
+  (`AiProvider`) allows OpenAI-compatible HTTP providers later via env config.
+- Cost if wrong: one adapter class replaced.
+
+## D-007 Charts: Apache ECharts 6 (tree-shaken, direct `echarts.init` in a client hook)
+
+- Alternatives: Recharts, visx.
+- Reason: waterfall, radar, gauge, stacked area all native; smooth tween on scenario slider
+  updates; decal/aria accessibility support.
+- Cost if wrong: chart components are leaf components.
+
+## D-008 UI primitives: hand-rolled accessible components + Radix-style patterns in-house
+
+- Alternatives: shadcn/ui (Base UI or Radix), full Radix dependency.
+- Reason: keep dependency surface minimal and the visual identity bespoke (premium report,
+  not generic dashboard); only primitives we actually need (accordion, tabs, dialog,
+  tooltip, slider) are built with native `<details>`/ARIA patterns where possible.
+- Cost if wrong: primitives are small, replaceable files.
+
+## D-009 Motion: Motion (framer-motion successor) for restrained reveals only
+
+- Reason: `MotionConfig reducedMotion="user"` built in; used for opacity/translate reveals
+  and KPI count-ups only. Report stays printable/readable with JS disabled where possible.
+- Cost if wrong: remove the motion wrapper, content unaffected.
+
+## D-010 Auth: operator login via Supabase Auth (email) in production; local dev via env-provided
+operator credential; shared reports via opaque high-entropy tokens stored hashed.
+
+- Reason: single operator, no customer accounts. Shared report tokens are random 32-byte
+  base64url, stored as SHA-256 hash, revocable and expirable. No PII in tokens.
+- Cost if wrong: auth is one middleware + one table.

@@ -1,0 +1,77 @@
+/**
+ * Database driver abstraction.
+ *
+ * Two implementations:
+ *  - PGlite (embedded Postgres WASM) for local development and hermetic tests
+ *  - postgres-js for Supabase / any real Postgres server
+ *
+ * Everything above this layer speaks standard SQL through `Db`.
+ */
+
+export interface QueryResult<T = Record<string, unknown>> {
+  rows: T[];
+}
+
+export interface Db {
+  readonly dialect: "pglite" | "postgres";
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResult<T>>;
+  one<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T | null>;
+  many<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  exec(sql: string): Promise<void>;
+  transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+}
+
+/** Minimal client shape shared by pglite and postgres-js. */
+interface RawClient {
+  query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> | { rows: unknown[] };
+  /** Run a multi-statement SQL string (no parameters). */
+  exec?(sql: string): Promise<unknown> | unknown;
+}
+
+export class SqlDb implements Db {
+  constructor(
+    readonly dialect: "pglite" | "postgres",
+    private readonly raw: RawClient,
+  ) {}
+
+  async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<QueryResult<T>> {
+    const res = await this.raw.query(sql, params);
+    return { rows: res.rows as T[] };
+  }
+
+  async one<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
+    const { rows } = await this.query<T>(sql, params);
+    return rows[0] ?? null;
+  }
+
+  async many<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const { rows } = await this.query<T>(sql, params);
+    return rows;
+  }
+
+  async exec(sql: string): Promise<void> {
+    if (this.raw.exec) {
+      await this.raw.exec(sql);
+      return;
+    }
+    await this.raw.query(sql);
+  }
+
+  async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
+    await this.exec("begin");
+    try {
+      const result = await fn(this);
+      await this.exec("commit");
+      return result;
+    } catch (err) {
+      await this.exec("rollback");
+      throw err;
+    }
+  }
+
+  async close(): Promise<void> {
+    const maybeClose = (this.raw as { close?: () => Promise<void> | void }).close;
+    if (maybeClose) await maybeClose.call(this.raw);
+  }
+}
