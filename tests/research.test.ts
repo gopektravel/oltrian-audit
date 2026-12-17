@@ -3,6 +3,28 @@ import { convert, parseEcbXml } from "../src/research/collectors/ecb";
 import { domainIntel } from "../src/research/collectors/domain";
 import { matchFingerprints, FINGERPRINTS } from "../src/research/extract/fingerprints";
 import { haversine, osmTagsFor } from "../src/research/collectors/osm";
+import { summarizeAiVisibility } from "../src/research/collectors/crawler";
+
+describe("AI search visibility", () => {
+  it("is open when robots.txt is absent", () => {
+    const v = summarizeAiVisibility(undefined, false);
+    expect(v.verdict).toBe("open");
+    expect(v.aiCrawlersBlocked).toEqual([]);
+  });
+  it("detects blocked AI crawlers", () => {
+    const robots = "User-agent: GPTBot\nDisallow: /\n\nUser-agent: CCBot\nDisallow: /\n";
+    const v = summarizeAiVisibility(robots, true);
+    expect(v.aiCrawlersBlocked).toContain("GPTBot");
+    expect(v.aiCrawlersBlocked).toContain("CCBot");
+    expect(v.verdict).toBe("partly-blocked");
+    expect(v.llmsTxt).toBe(true);
+  });
+  it("is open when robots only blocks other paths", () => {
+    const v = summarizeAiVisibility("User-agent: GPTBot\nDisallow: /admin/\n", false);
+    expect(v.aiCrawlersBlocked).toEqual([]);
+    expect(v.verdict).toBe("open");
+  });
+});
 
 describe("ECB rates", () => {
   const xml = `<Cube time='2026-12-16'><Cube currency='USD' rate='1.17'/><Cube currency='GBP' rate='0.87'/></Cube>`;

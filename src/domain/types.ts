@@ -78,6 +78,13 @@ export interface WebsiteFindings {
   pages: WebsitePageSummary[];
   sitemap?: { found: boolean; url?: string; urlCount?: number };
   robots?: { found: boolean; raw?: string; sitemapDirectives: string[]; disallows: string[]; aiCrawlerRules: Record<string, string[]> };
+  /** AI discovery: llms.txt presence and whether AI crawlers are allowed. */
+  aiVisibility?: {
+    llmsTxt: boolean;
+    aiCrawlersAllowed: string[];
+    aiCrawlersBlocked: string[];
+    verdict: "open" | "partly-blocked" | "blocked" | "unknown";
+  };
   https?: boolean;
   securityHeaders?: Record<string, string | null>;
   metadata?: {

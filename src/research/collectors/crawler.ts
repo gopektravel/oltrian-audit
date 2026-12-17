@@ -41,12 +41,39 @@ export interface CrawlResult {
   reachable: boolean;
   robots: { found: boolean; raw?: string; sitemapDirectives: string[]; disallows: string[]; aiCrawlerRules: Record<string, string[]> };
   sitemap: { found: boolean; url?: string; urlCount?: number };
+  llmsTxt?: { found: boolean; url?: string; bytes?: number };
   pages: CrawledPage[];
   errors: string[];
   elapsedMs: number;
 }
 
 const AI_CRAWLERS = ["GPTBot", "ChatGPT-User", "ClaudeBot", "anthropic-ai", "PerplexityBot", "Google-Extended", "CCBot", "Bytespider", "OAI-SearchBot"];
+
+/** Summarize AI-search visibility from robots rules and llms.txt. */
+export function summarizeAiVisibility(robotsRaw: string | undefined, llmsTxtFound: boolean): {
+  llmsTxt: boolean;
+  aiCrawlersAllowed: string[];
+  aiCrawlersBlocked: string[];
+  verdict: "open" | "partly-blocked" | "blocked" | "unknown";
+} {
+  const allowed: string[] = [];
+  const blocked: string[] = [];
+  if (!robotsRaw) {
+    return { llmsTxt: llmsTxtFound, aiCrawlersAllowed: AI_CRAWLERS, aiCrawlersBlocked: [], verdict: "open" };
+  }
+  for (const bot of AI_CRAWLERS) {
+    const blocks = robotsRaw.split(/\n\s*\n/).filter((b) => new RegExp(`user-agent:\\s*${bot}`, "i").test(b));
+    if (!blocks.length) {
+      allowed.push(bot);
+      continue;
+    }
+    const disallowedAll = blocks.some((b) => /^\s*disallow:\s*\/\s*$/im.test(b));
+    if (disallowedAll) blocked.push(bot);
+    else allowed.push(bot);
+  }
+  const verdict = blocked.length === 0 ? "open" : blocked.length === AI_CRAWLERS.length ? "blocked" : "partly-blocked";
+  return { llmsTxt: llmsTxtFound, aiCrawlersAllowed: allowed, aiCrawlersBlocked: blocked, verdict };
+}
 
 /** Discover and fetch sitemap URLs (bounded). */
 export async function discoverSitemap(
@@ -168,6 +195,19 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
 
   const sitemap = await discoverSitemap(origin, robotsRaw, { timeoutMs });
 
+  // llms.txt: the AI-discovery convention (https://llmstxt.org). Absence is not an error.
+  let llmsTxt: CrawlResult["llmsTxt"];
+  try {
+    const res = await safeFetch(new URL("/llms.txt", origin).toString(), { timeoutMs: 10_000, maxBytes: 200_000, userAgent: ua });
+    if (res.status === 200 && !String(res.headers["content-type"] ?? "").includes("html")) {
+      llmsTxt = { found: true, url: res.finalUrl, bytes: res.bytes };
+    } else {
+      llmsTxt = { found: false };
+    }
+  } catch {
+    llmsTxt = { found: false };
+  }
+
   // queue: start page first, then sitemap pages are only used to fill remaining budget
   const queue: { url: string; depth: number }[] = [{ url: normalizeUrl(start.toString()) ?? start.toString(), depth: 0 }];
   const seen = new Set<string>(queue.map((q) => q.url));
@@ -272,6 +312,7 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
     reachable,
     robots,
     sitemap: { found: sitemap.found, url: sitemap.url, urlCount: sitemap.urlCount },
+    llmsTxt,
     pages,
     errors,
     elapsedMs: Date.now() - started,

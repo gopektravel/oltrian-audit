@@ -4,6 +4,7 @@
  */
 
 import type { CrawlResult } from "./collectors/crawler";
+import { summarizeAiVisibility } from "./collectors/crawler";
 import type {
   BusinessIntelligence,
   Confidence,
@@ -53,6 +54,7 @@ export function buildBusinessIntelligence(crawl: CrawlResult, businessName?: str
     robots: crawl.robots.found
       ? { found: true, raw: crawl.robots.raw, sitemapDirectives: crawl.robots.sitemapDirectives, disallows: crawl.robots.disallows, aiCrawlerRules: crawl.robots.aiCrawlerRules }
       : { found: false, sitemapDirectives: [], disallows: [], aiCrawlerRules: {} },
+    aiVisibility: summarizeAiVisibility(crawl.robots.raw, crawl.llmsTxt?.found ?? false),
     https: crawl.finalUrl.startsWith("https://"),
     metadata: ex
       ? {
