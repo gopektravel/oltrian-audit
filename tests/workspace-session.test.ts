@@ -46,6 +46,8 @@ describe("workspace session SSO", () => {
     expect(isAuditOperator(session())).toBe(true);
     expect(isAuditOperator(session({ email: "other@oltrian.com" }))).toBe(false);
     expect(isAuditOperator(session({ role: "sales" }))).toBe(false);
+    expect(isAuditOperator(session({ role: "member" }))).toBe(false);
+    expect(isAuditOperator(session({ role: "admin" }))).toBe(true);
     expect(isAuditOperator(null)).toBe(false);
   });
   it("supports granting more operators without code changes", () => {
