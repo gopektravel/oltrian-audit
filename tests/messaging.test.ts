@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeMessaging, messagingEvidenceFrom } from "../src/research/messaging";
+import { computeDiscoveryImpact, computeWorkflowImpact } from "../src/research/discovery";
 
 const ev = (over: Partial<Parameters<typeof analyzeMessaging>[0]>) => ({
   h1: [],
@@ -54,5 +55,31 @@ describe("messaging analysis", () => {
     expect(e.headings).toHaveLength(20);
     expect(e.primaryCtas).toEqual(["Book now", "x"]);
     expect(e.sampleText).toBe("one two three");
+  });
+});
+
+describe("operational discovery calculator", () => {
+  it("computes hours, recoverable time and capacity value transparently", () => {
+    const w = { id: "invoicing", label: "Invoicing", executionsPerMonth: 100, minutesPerExecution: 6, employees: 1, feasibility: 0.8, savingsShare: 0.75, hourlyCost: 40 };
+    const i = computeWorkflowImpact(w);
+    expect(i.hoursMonthly).toBe(10);
+    expect(i.automatableHours).toBe(8);
+    expect(i.recoverableHours).toBe(6);
+    expect(i.recoveredValueMonthly).toBe(240); // 6h * 40
+    expect(i.daysPerYear).toBe(9); // 6h*12/8
+  });
+  it("sums multiple workflows without scaling a stored total", () => {
+    const base = { label: "x", employees: 1, feasibility: 1, savingsShare: 1, hourlyCost: 60 };
+    const impact = computeDiscoveryImpact([
+      { ...base, id: "a", executionsPerMonth: 10, minutesPerExecution: 30 },
+      { ...base, id: "b", executionsPerMonth: 20, minutesPerExecution: 15 },
+    ]);
+    expect(impact.totals.hoursMonthly).toBe(10); // 5 + 5
+    expect(impact.totals.recoveredValueMonthly).toBe(600);
+    expect(impact.totals.recoverableDaysPerYear).toBe(15);
+  });
+  it("treats unknown feasibility as zero, never as optimistic", () => {
+    const i = computeWorkflowImpact({ id: "z", label: "z", executionsPerMonth: 10, minutesPerExecution: 10, employees: 1, feasibility: Number.NaN, savingsShare: 1, hourlyCost: 40 });
+    expect(i.recoverableHours).toBe(0);
   });
 });

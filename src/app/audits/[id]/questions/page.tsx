@@ -3,6 +3,7 @@ import { getRepo } from "@/lib/server";
 import { Button, Card, SectionTitle } from "@/components/ui/kit";
 import { regenerateQuestionsAction } from "../../actions";
 import { QuestionForm } from "./question-form";
+import { DiscoveryPanel } from "@/components/audit/discovery-panel";
 
 const SECTION_LABELS: Record<string, string> = {
   goals: "Goals",
@@ -38,6 +39,11 @@ export default async function QuestionsPage({ params }: { params: Promise<{ id: 
           <Button type="submit" variant="outline" size="sm">Regenerate from research</Button>
         </form>
       </div>
+      <Card className="p-5 md:p-6">
+        <h3 className="display text-lg text-forest">Live operational discovery</h3>
+        <p className="mb-4 mt-1 text-[13px] text-muted">Use this during the conversation with the owner: pick a workflow, enter volumes and time, and watch the impact update. Nothing here is saved to the audit.</p>
+        <DiscoveryPanel currency={audit.currency} />
+      </Card>
       {questions.length === 0 ? (
         <Card className="p-8 text-sm text-muted">Questions are generated during the pipeline. Start research first.</Card>
       ) : (
