@@ -174,7 +174,7 @@ export async function researchGeo(businessName: string, location: string | undef
     // Known coordinates (e.g. from a Maps link) are used as-is: geocoding a
     // coordinate string would resolve to an arbitrary nearby POI.
     const loc = opts.coordinates
-      ? { lat: opts.coordinates.lat, lon: opts.coordinates.lng, displayName: location ?? `${opts.coordinates.lat}, ${opts.coordinates.lng}` }
+      ? { lat: opts.coordinates.lat, lon: opts.coordinates.lng, displayName: location ?? businessName }
       // Nominatim usage policy: max 1 request/second - space the two attempts.
       : ((await geocode(`${businessName}, ${location}`, opts)) ?? (await sleep(1100).then(() => geocode(location!, opts))));
     if (!loc) return { status: "unavailable", reason: `could not geocode ${location}` };
