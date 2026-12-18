@@ -272,6 +272,22 @@ async function stageResearchGeo(ctx: PipelineContext): Promise<StageOutcome> {
   await repo.saveBi(audit.id, bi, "research_geo", bi.coverage.score);
   if (outcome.status === "done") {
     await repo.saveStagePayload(audit.id, "nearby", { places: outcome.nearby ?? [] });
+    // No-key local presence: fill what the business's own OSM listing knows
+    // (address, phone, hours) when Places did not provide it.
+    const self = (outcome.nearby ?? []).find((p) => p.name.toLowerCase() === audit.business_name.toLowerCase());
+    if (self) {
+      const existing = bi.maps ?? { found: true };
+      bi.maps = {
+        ...existing,
+        found: existing.found || Boolean(self.website || self.phone || self.address),
+        address: existing.address ?? self.address,
+        phone: existing.phone ?? self.phone,
+        hours: existing.hours ?? self.hours,
+        website: existing.website ?? self.website,
+        source: existing.source ?? "OpenStreetMap",
+      };
+      await repo.saveBi(audit.id, bi, "research_geo", bi.coverage.score);
+    }
     await repo.addEvidence(audit.id, [
       makeEvidence({
         collector: "openstreetmap",

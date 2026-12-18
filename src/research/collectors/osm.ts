@@ -17,6 +17,8 @@ export interface GeoPlace {
   address?: string;
   website?: string;
   phone?: string;
+  /** opening_hours tag, when the listing declares it. */
+  hours?: string;
   /** Chain/operator identity from OSM tags - used to exclude same-brand branches as competitors. */
   brand?: string;
   operator?: string;
@@ -114,6 +116,7 @@ export async function nearbyBusinesses(lat: number, lon: number, industry: strin
           address: [tags["addr:street"], tags["addr:housenumber"], tags["addr:city"]].filter(Boolean).join(" ") || undefined,
           website: tags.website ?? tags["contact:website"],
           phone: tags.phone ?? tags["contact:phone"],
+          hours: tags.opening_hours,
           brand: tags.brand,
           operator: tags.operator,
           social: (
