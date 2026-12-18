@@ -287,20 +287,21 @@ async function stageResearchGeo(ctx: PipelineContext): Promise<StageOutcome> {
         website: existing.website ?? self.website,
         source: existing.source ?? "OpenStreetMap",
       };
-      // NAP consistency across the sources that describe this business.
-      const nap = checkNapConsistency([
-        { source: "Google Places", name: bi.maps?.name, address: bi.maps?.address, phone: bi.maps?.phone },
-        { source: "OpenStreetMap", name: self.name, address: self.address, phone: self.phone },
-        { source: "website", name: bi.website?.title, phone: bi.website?.contactPoints?.find((c) => c.kind === "phone")?.value },
-      ]);
-      await repo.saveStagePayload(audit.id, "nap", nap as unknown as Record<string, unknown>);
-      if (nap.problems.length) {
-        await repo.addEvidence(audit.id, [
-          makeEvidence({ collector: "nap", kind: "measurement", claim: `Contact details inconsistent: ${nap.problems.join("; ")}`, value: nap as unknown as Record<string, unknown>, sourceUrl: audit.website_url ?? undefined }),
-        ]);
-      }
-      await repo.saveBi(audit.id, bi, "research_geo", bi.coverage.score);
     }
+    // NAP consistency across whatever sources describe this business. It runs
+    // even when no OSM listing matched - Places and the website alone can disagree.
+    const nap = checkNapConsistency([
+      { source: "Google Places", name: bi.maps?.name, address: bi.maps?.address, phone: bi.maps?.phone },
+      { source: "OpenStreetMap", name: self?.name, address: self?.address, phone: self?.phone },
+      { source: "website", name: bi.website?.title, phone: bi.website?.contactPoints?.find((c) => c.kind === "phone")?.value },
+    ]);
+    await repo.saveStagePayload(audit.id, "nap", nap as unknown as Record<string, unknown>);
+    if (nap.problems.length) {
+      await repo.addEvidence(audit.id, [
+        makeEvidence({ collector: "nap", kind: "measurement", claim: `Contact details inconsistent: ${nap.problems.join("; ")}`, value: nap as unknown as Record<string, unknown>, sourceUrl: audit.website_url ?? undefined }),
+      ]);
+    }
+    if (self) await repo.saveBi(audit.id, bi, "research_geo", bi.coverage.score);
     await repo.addEvidence(audit.id, [
       makeEvidence({
         collector: "openstreetmap",
