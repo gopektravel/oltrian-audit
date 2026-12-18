@@ -21,6 +21,7 @@ import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
 import { analyzeMessaging, messagingEvidenceFrom } from "../research/messaging";
 import { researchSocial, socialSourcesFrom } from "../research/social";
+import { runMessagingAnalysis } from "../ai/messaging";
 import { validateStructuredData } from "../research/extract/structured-data";
 import { buildReport } from "../report/document";
 
@@ -421,6 +422,20 @@ async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcom
         await repo.saveStagePayload(audit.id, "messaging", ma as unknown as Record<string, unknown>);
       }
       const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, messaging });
+      if (sp === "web" && messaging) {
+        // Before/after demonstrations from the same evidence (Phase 13).
+        try {
+          const { rewrite } = await runMessagingAnalysis(ai, {
+            businessName: audit.business_name,
+            language: audit.language,
+            analysis: JSON.parse(messaging) as never,
+            pageText: bi.website?.textContent ?? "",
+          });
+          await repo.saveStagePayload(audit.id, "messaging_rewrite", rewrite as unknown as Record<string, unknown>);
+        } catch (e) {
+          ctx.log(`messaging rewrite failed: ${(e as Error).message}`);
+        }
+      }
       await repo.saveAssessment(audit.id, assessment);
       await repo.recordUsage(audit.id, { stage: sp, ...usageFields(usage) });
       await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
@@ -536,6 +551,7 @@ async function stageReport(ctx: PipelineContext): Promise<StageOutcome> {
     questions,
     objectives,
     evidence: evidenceRows,
+    messaging: ((await repo.getStagePayload(audit.id, "messaging_rewrite")) ?? undefined) as never,
   });
   await repo.saveReport(audit.id, doc);
   return { status: "done", stats: { opportunities: doc.opportunities.length } };

@@ -21,6 +21,7 @@ export interface CustomerReport {
   website?: ReportDocument["website"];
   market?: ReportDocument["market"];
   specialists: ReportDocument["specialists"];
+  messaging?: ReportDocument["messaging"];
   opportunities: ReportDocument["opportunities"];
   synthesis: Pick<ReportDocument["synthesis"], "sequencing" | "recommendedSpecialists" | "unnecessarySpecialists" | "dependencies" | "conflicts">;
   finance: {
@@ -63,6 +64,7 @@ export function toCustomerReport(doc: ReportDocument): CustomerReport {
     website: doc.website,
     market: doc.market,
     specialists: doc.specialists,
+    messaging: doc.messaging,
     opportunities: doc.opportunities,
     synthesis: {
       sequencing: doc.synthesis.sequencing,

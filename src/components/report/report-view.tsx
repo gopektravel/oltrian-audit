@@ -281,6 +281,34 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
           </section>
         )}
 
+        {/* 5b Proposed messaging (before/after) - labelled as proposals */}
+        {report.messaging && report.messaging.rewrites.length > 0 && (
+          <section id="messaging" className="scroll-mt-20">
+            <SectionHead n={7} title="Proposed messaging" sub="Before and after for the actual wording on your site. These are proposals, not changes we made." />
+            <div className="mt-4 space-y-3">
+              {report.messaging.rewrites.map((r, i) => (
+                <Card key={i} className="overflow-hidden">
+                  <div className="border-b border-line px-5 py-2.5 font-mono text-[10px] uppercase tracking-wider text-muted">{r.where}</div>
+                  <div className="grid gap-0 md:grid-cols-2">
+                    <div className="border-b border-line px-5 py-4 md:border-b-0 md:border-r">
+                      <div className="eyebrow mb-1.5">Now</div>
+                      <p className="text-[14px] leading-relaxed text-muted line-through decoration-rust/40">{r.current}</p>
+                    </div>
+                    <div className="px-5 py-4">
+                      <div className="eyebrow mb-1.5 text-leaf-ink">Proposed</div>
+                      <p className="text-[14px] leading-relaxed text-charcoal">{r.proposed}</p>
+                      <p className="mt-2 text-[12px] text-muted">{r.why}</p>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+              {report.messaging.unknowns.length > 0 && (
+                <ul className="text-[12px] text-muted">{report.messaging.unknowns.map((u) => <li key={u}>· {u}</li>)}</ul>
+              )}
+            </div>
+          </section>
+        )}
+
         {/* 5 Specialists */}
         <section id="specialists" className="scroll-mt-20">
           <SectionHead n={6} title="Five specialist assessments" sub="Each specialist read the same research dossier and assessed one area independently." />

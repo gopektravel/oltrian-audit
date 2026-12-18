@@ -97,6 +97,8 @@ export interface ReportDocument {
   swot: { strengths: string[]; weaknesses: string[]; opportunities: string[]; threats: string[] };
   roadmap: { phase: string; horizon: string; actions: string[] }[];
   evidence: { id: string; claim: string; sourceUrl?: string; confidence: string; collector: string; observedAt: string }[];
+  /** Optional: AI-proposed messaging rewrites (from the messaging rewrite pass). */
+  messaging?: { summary: string; rewrites: { where: string; current: string; proposed: string; why: string }[]; clarify: string[]; unknowns: string[] };
   limitations: string[];
   review: { verdict: string; rounds: number; objections: { severity: string; issue: string; blocking: boolean }[] };
   contact?: { website?: string; phone?: string; email?: string };
@@ -121,6 +123,8 @@ export interface BuildReportArgs {
   questions: { key: string; question: string; state: string; answer?: unknown }[];
   objectives: string[];
   evidence: { id: string; claim: string; source_url: string | null; confidence: string; collector: string; observed_at: string }[];
+  /** AI-proposed messaging rewrites, when the messaging pass ran. */
+  messaging?: { summary: string; rewrites: { where: string; current: string; proposed: string; why: string }[]; clarify: string[]; unknowns: string[] };
 }
 
 function specialistMap(assessments: SpecialistAssessment[]): ReportDocument["specialists"] {
@@ -194,6 +198,7 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
     schemaVersion: REPORT_SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
     auditId: args.auditId,
+    messaging: args.messaging,
     business: {
       name: args.businessName,
       website: args.websiteUrl ?? undefined,
