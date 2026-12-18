@@ -12,6 +12,7 @@ import type { MessagingAnalysis } from "../research/messaging";
 
 export const messagingRewriteSchema = z.object({
   summary: z.string(),
+  // At least one concrete rewrite: the rewrites ARE the deliverable.
   rewrites: z
     .array(
       z.object({
@@ -21,7 +22,7 @@ export const messagingRewriteSchema = z.object({
         why: z.string(),
       }),
     )
-    .default([]),
+    .min(1),
   clarify: z.array(z.string()).default([]),
   unknowns: z.array(z.string()).default([]),
 });
@@ -35,7 +36,8 @@ Rules:
 - Write in the business's language (Dutch for Dutch sites, English otherwise) at native quality.
 - "current" must quote the actual wording from the evidence (short excerpt).
 - Prefer concrete, honest language over marketing adjectives.
-- If the evidence is too thin, say so in unknowns instead of guessing.`;
+- Always propose at least one rewrite. When a check fails, propose a rewrite for THAT element first.
+- If the evidence is too thin for some areas, say so in unknowns - but do not return an empty rewrite list.`;
 
 export async function runMessagingAnalysis(
   provider: AiProvider,
@@ -52,7 +54,7 @@ export async function runMessagingAnalysis(
           content: [
             `BUSINESS: ${evidence.businessName} (language: ${evidence.language})`,
             `DETERMINISTIC MESSAGING SCORE: ${Math.round(evidence.analysis.score * 100)}/100`,
-            `CHECKS (question -> score, issue, evidence):`,
+            `CHECKS (question -> score, issue, evidence). A score below 1 MUST get a rewrite:`,
             ...evidence.analysis.checks.map((c) => `- ${c.question} -> ${c.score}: ${c.issue ?? "ok"} ${c.evidence.join(" | ").slice(0, 200)}`),
             `JARGON FOUND: ${evidence.analysis.jargon.join(", ") || "none"}`,
             `WEAK CTAs: ${evidence.analysis.weakCtas.join(", ") || "none"}`,
