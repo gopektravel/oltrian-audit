@@ -12,7 +12,7 @@ export default async function AuditOverviewPage({ params }: { params: Promise<{ 
   const repo = await getRepo();
   const audit = await repo.getAudit(id);
   if (!audit) notFound();
-  const [bi, job, stages, notes, activity, usage, questions, reviews] = await Promise.all([
+  const [bi, job, stages, notes, activity, usage, questions, reviews, stageInfo] = await Promise.all([
     repo.getBi(id),
     repo.latestJob(id),
     repo.stageStatus(id),
@@ -21,6 +21,7 @@ export default async function AuditOverviewPage({ params }: { params: Promise<{ 
     repo.usageSummary(id),
     repo.listQuestions(id),
     repo.listReviews(id),
+    repo.stageDetails(id),
   ]);
   const identity = bi?.document.identity;
   const answered = questions.filter((q) => q.answer_state === "answered").length;
@@ -55,7 +56,13 @@ export default async function AuditOverviewPage({ params }: { params: Promise<{ 
                     }`}
                     aria-hidden
                   />
-                  <span className={st === "pending" ? "text-muted" : "text-charcoal"}>{STAGE_LABELS[s]}</span>
+                  <span className={st === "pending" ? "text-muted" : "text-charcoal"}>
+                    {STAGE_LABELS[s]}
+                    {st === "skipped" && typeof stageInfo[s]?.stats?.reason === "string" && (
+                      <span className="block text-[11px] text-muted">{String(stageInfo[s].stats.reason)}</span>
+                    )}
+                    {st === "failed" && stageInfo[s]?.error && <span className="block text-[11px] text-rust">{stageInfo[s].error!.slice(0, 140)}</span>}
+                  </span>
                   <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-muted">{st}</span>
                 </li>
               );

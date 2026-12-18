@@ -360,6 +360,15 @@ export class AuditRepository {
     return Object.fromEntries(rows.map((r) => [r.stage, r.status])) as Record<string, "pending" | "running" | "done" | "skipped" | "failed">;
   }
 
+  /** Latest stats per stage - shown in the UI so skipped stages explain why. */
+  async stageDetails(auditId: string): Promise<Record<string, { status: string; stats: Record<string, unknown>; error?: string | null }>> {
+    const rows = await this.db.many<{ stage: string; status: string; stats: Record<string, unknown>; error: string | null }>(
+      `select distinct on (stage) stage, status, stats, error from audit_stage_runs where audit_id = $1 order by stage, attempt desc`,
+      [auditId],
+    );
+    return Object.fromEntries(rows.map((r) => [r.stage, { status: r.status, stats: r.stats ?? {}, error: r.error }]));
+  }
+
   /** Whether a stage already completed successfully (for resume). */
   async isStageDone(auditId: string, stage: string): Promise<boolean> {
     const row = await this.db.one("select 1 from audit_stage_runs where audit_id = $1 and stage = $2 and status in ('done','skipped') limit 1", [auditId, stage]);
