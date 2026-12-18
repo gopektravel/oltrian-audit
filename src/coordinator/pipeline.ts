@@ -19,6 +19,7 @@ import { answersToFinancialInputs, generateQuestions } from "../research/questio
 import { makeEvidence } from "../research/evidence";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
+import { analyzeMessaging, messagingEvidenceFrom } from "../research/messaging";
 import { validateStructuredData } from "../research/extract/structured-data";
 import { buildReport } from "../report/document";
 
@@ -380,7 +381,24 @@ async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcom
       continue;
     }
     try {
-      const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers });
+      // Messaging evidence is deterministic and only relevant to the Web specialist.
+      let messaging: string | undefined;
+      if (sp === "web" && bi.website?.textContent) {
+        const ma = analyzeMessaging(
+          messagingEvidenceFrom({
+            title: bi.website.title,
+            description: bi.website.description,
+            h1: bi.website.pages[0]?.h1 ?? [],
+            headings: bi.website.pages.flatMap((pg) => pg.h1 ?? []),
+            // No stored CTA text yet: the analyst reads the copy itself; forms only signal intent.
+            ctas: bi.website.forms?.hasBooking ? ["book"] : bi.website.forms?.hasContactForm ? ["contact"] : [],
+            text: bi.website.textContent,
+          }),
+        );
+        messaging = JSON.stringify(ma);
+        await repo.saveStagePayload(audit.id, "messaging", ma as unknown as Record<string, unknown>);
+      }
+      const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, messaging });
       await repo.saveAssessment(audit.id, assessment);
       await repo.recordUsage(audit.id, { stage: sp, ...usageFields(usage) });
       await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
