@@ -73,7 +73,7 @@ export interface ReportDocument {
       collectedAt: string;
       limitations: string[];
     };
-    social?: { platform: string; url?: string }[];
+    social?: { platform: string; url?: string; status?: string }[];
     aiVisibility?: { llmsTxt: boolean; allowed: string[]; blocked: string[]; verdict: string };
     technologyCount?: number;
   };
@@ -258,7 +258,7 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
             limitations: args.bi.competitorComparison.limitations,
           }
         : undefined,
-      social: args.bi.social?.filter((s) => s.found).map((s) => ({ platform: s.platform, url: s.url })),
+      social: args.bi.social?.map((s) => ({ platform: s.platform, url: s.url, status: s.status })),
       aiVisibility: args.bi.website?.aiVisibility
         ? {
             llmsTxt: args.bi.website.aiVisibility.llmsTxt,

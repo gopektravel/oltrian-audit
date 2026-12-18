@@ -176,8 +176,16 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
                   <p className="text-[13px] text-muted">No verified Google Maps listing was found - claimed listings and local SEO would be the first fix.</p>
                 )}
                 {report.market.social?.length ? (
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {report.market.social.map((s) => <Badge key={s.platform} tone="forest">{s.platform}</Badge>)}
+                  <div className="mt-4">
+                    <div className="eyebrow mb-2">Social profiles</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {report.market.social.map((s) => (
+                        <Badge key={s.platform} tone={s.url ? (s.status === "restricted" ? "amber" : "forest") : "neutral"} title={s.url ? `${s.url}${s.status ? ` (${s.status})` : ""}` : "checked, no profile found"}>
+                          {s.platform}{s.status === "restricted" ? " · restricted" : s.url ? "" : " · none found"}
+                        </Badge>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[11px] text-muted">"None found" means research completed without a trace; a blocked platform is marked restricted, never absent.</p>
                   </div>
                 ) : null}
               </Card>
