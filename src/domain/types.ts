@@ -160,6 +160,42 @@ export interface CompetitorSummary {
   confidence: Confidence;
 }
 
+/** One competitor measured with the same collectors as the prospect. */
+export interface CompetitorProfile {
+  name: string;
+  url?: string;
+  distanceKm?: number;
+  category?: string;
+  crawled: boolean;
+  reachable?: boolean;
+  pagesCrawled?: number;
+  lighthouse?: { performance?: number; seo?: number; accessibility?: number };
+  a11yViolations?: number;
+  hasBooking?: boolean;
+  hasContactForm?: boolean;
+  hasStructuredData?: boolean;
+  servicePages?: number;
+  measuredAt: string;
+  sources: string[];
+}
+
+/** Evidence-only comparison: a row exists only when both sides were measured. */
+export interface CompetitorComparisonRow {
+  metric: string;
+  prospect: string;
+  competitors: { name: string; value: string }[];
+  /** True when at least one competitor beats the prospect on this metric. */
+  competitorAhead: boolean;
+  sources: string[];
+}
+
+export interface CompetitorComparison {
+  competitors: CompetitorProfile[];
+  rows: CompetitorComparisonRow[];
+  collectedAt: string;
+  limitations: string[];
+}
+
 export interface DetectedSystems {
   category: string; // crm | invoicing | booking | ecommerce | phone | email | accounting | scheduling | chat
   name: string;
@@ -194,6 +230,8 @@ export interface BusinessIntelligence {
   opportunities?: Opportunity[];
   unknowns?: string[];
   coverage?: { modules: Record<string, "done" | "partial" | "failed" | "skipped">; score: number };
+  /** Measured competitor comparison (same pipeline as the prospect). */
+  competitorComparison?: CompetitorComparison;
   notes?: string[];
 }
 

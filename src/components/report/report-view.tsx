@@ -203,6 +203,59 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
                 )}
               </Card>
             </div>
+            {report.market.competitorComparison && report.market.competitorComparison.rows.length > 0 && (
+              <Card className="mt-4 overflow-hidden">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-5 py-3">
+                  <div className="eyebrow">Measured comparison with nearby competitors</div>
+                  <span className="font-mono text-[10px] text-muted">collected {report.market.competitorComparison.collectedAt.slice(0, 10)}</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-wider text-muted">
+                        <th className="px-5 py-2 font-normal">Metric</th>
+                        <th className="px-3 py-2 font-normal">You</th>
+                        {[...new Set(report.market.competitorComparison.rows.flatMap((r) => r.competitors.map((c) => c.name)))].slice(0, 3).map((n) => (
+                          <th key={n} className="px-3 py-2 font-normal">{n}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.market.competitorComparison.rows.map((r) => (
+                        <tr key={r.metric} className="border-b border-line/60 last:border-0">
+                          <td className="px-5 py-2 text-charcoal">{r.metric}</td>
+                          <td className={`px-3 py-2 tabular-nums ${r.competitorAhead ? "text-rust" : "text-leaf-ink"}`}>{r.prospect}</td>
+                          {[...new Set(report.market!.competitorComparison!.rows.flatMap((x) => x.competitors.map((c) => c.name)))].slice(0, 3).map((n) => (
+                            <td key={n} className="px-3 py-2 tabular-nums text-charcoal">{r.competitors.find((c) => c.name === n)?.value ?? <span className="text-muted">not verified</span>}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="grid gap-4 border-t border-line px-5 py-4 md:grid-cols-2">
+                  <div>
+                    <div className="eyebrow mb-2">Where competitors are ahead</div>
+                    {report.market.competitorComparison.aheadWhere.length ? (
+                      <ul className="space-y-1 text-[13px]">{report.market.competitorComparison.aheadWhere.map((m) => <li key={m} className="flex gap-2"><span className="mt-1.5 dot dot-high" aria-hidden />{m}</li>)}</ul>
+                    ) : (
+                      <p className="text-[13px] text-muted">No measured metric where a competitor beats you.</p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="eyebrow mb-2">Where you are ahead</div>
+                    {report.market.competitorComparison.aheadThere.length ? (
+                      <ul className="space-y-1 text-[13px]">{report.market.competitorComparison.aheadThere.map((m) => <li key={m} className="flex gap-2"><span className="mt-1.5 dot dot-strength" aria-hidden />{m}</li>)}</ul>
+                    ) : (
+                      <p className="text-[13px] text-muted">No measured metric where you lead.</p>
+                    )}
+                  </div>
+                </div>
+                <ul className="border-t border-line px-5 py-3 text-[11px] leading-relaxed text-muted">
+                  {report.market.competitorComparison.limitations.map((l) => <li key={l}>{l}</li>)}
+                </ul>
+              </Card>
+            )}
             {report.market.localCompetitors && report.market.localCompetitors.length > 0 && (
               <Card className="mt-4 overflow-hidden">
                 <div className="border-b border-line px-5 py-3"><div className="eyebrow">Nearby competitors (OpenStreetMap)</div></div>

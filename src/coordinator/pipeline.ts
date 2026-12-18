@@ -18,6 +18,7 @@ import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
+import { researchCompetitors } from "../research/collectors/competitors";
 import { validateStructuredData } from "../research/extract/structured-data";
 import { buildReport } from "../report/document";
 
@@ -27,6 +28,7 @@ export const STAGES = [
   "research_journeys",
   "research_geo",
   "research_performance",
+  "research_competitors",
   "bi_build",
   "questions",
   "await_answers",
@@ -62,6 +64,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   research_places: "Checking local presence",
   research_geo: "Mapping the local market",
   research_performance: "Measuring performance (Lighthouse)",
+  research_competitors: "Surveying competitors",
   bi_build: "Building the business profile",
   questions: "Preparing discovery questions",
   await_answers: "Waiting for your answers",
@@ -123,6 +126,7 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
     ...(crawl.robots.found ? [makeEvidence({ collector: "crawler", kind: "fact", claim: `robots.txt present; ${crawl.robots.disallows.length} disallow rules`, value: { aiCrawlerRules: crawl.robots.aiCrawlerRules }, sourceUrl: new URL("/robots.txt", crawl.finalUrl).toString() })] : []),
   ];
   await repo.addEvidence(audit.id, ev);
+  await repo.saveStagePayload(audit.id, "axe", { violations: a11y });
   return { status: "done", stats: { pages: crawl.pages.length, reachable: crawl.reachable, errors: crawl.errors.length, structuredData: sd.score } };
 }
 
@@ -277,13 +281,16 @@ async function stageResearchPerformance(ctx: PipelineContext): Promise<StageOutc
       score: lh.scores?.performance !== undefined ? Math.round(lh.scores.performance * 100) : undefined,
       source: "Lighthouse (local Chromium)",
     };
+    const axeViolations = (await repo.getStagePayload(audit.id, "axe")) as { violations?: { id: string; impact: string; nodes: number }[] } | null;
+    const rules = axeViolations?.violations ?? [];
     bi.website.accessibility = {
-      violations: 0,
-      byImpact: {},
-      rules: [],
+      violations: rules.reduce((n, v) => n + v.nodes, 0),
+      byImpact: rules.reduce<Record<string, number>>((acc, v) => ((acc[v.impact] = (acc[v.impact] ?? 0) + v.nodes), acc), {}),
+      rules: rules.map((v) => v.id),
     };
   }
   await repo.saveBi(audit.id, bi, "research_performance", bi.coverage?.score ?? 0);
+  await repo.saveStagePayload(audit.id, "lighthouse", { scores: lh.scores, metrics: lh.metrics });
   await repo.addEvidence(audit.id, [
     makeEvidence({
       collector: "lighthouse",
@@ -294,6 +301,40 @@ async function stageResearchPerformance(ctx: PipelineContext): Promise<StageOutc
     }),
   ]);
   return { status: "done", stats: { performance: lh.scores?.performance, lcpMs: lh.metrics?.lcpMs } };
+}
+
+async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  if (process.env.RESEARCH_COMPETITORS === "false") return { status: "skipped", stats: { reason: "disabled by RESEARCH_COMPETITORS" } };
+  const biRow = await repo.getBi(audit.id);
+  const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
+  const candidates = (bi.competitors ?? []).map((c) => ({ name: c.name, url: c.url, category: bi.identity.industry?.value, distanceKm: undefined as number | undefined }));
+  if (!candidates.some((c) => c.url)) return { status: "skipped", stats: { reason: "no competitor websites known" } };
+  const home = bi.website;
+  const comparison = await researchCompetitors(
+    {
+      name: audit.business_name,
+      category: bi.identity.industry?.value,
+      lighthouse: undefined,
+      hasBooking: home?.forms?.hasBooking,
+      pagesCrawled: undefined,
+    } as never,
+    candidates,
+    { lighthouse: false, log: ctx.log },
+  );
+  bi.competitorComparison = comparison;
+  bi.coverage = { modules: { ...(bi.coverage?.modules ?? {}), competitors: comparison.rows.length ? "done" : "partial" }, score: bi.coverage?.score ?? 0 };
+  await repo.saveBi(audit.id, bi, "research_competitors", bi.coverage.score);
+  await repo.addEvidence(audit.id, [
+    makeEvidence({
+      collector: "competitors",
+      kind: "competitor",
+      claim: `Competitor survey: ${comparison.competitors.length} measured, ${comparison.rows.length} comparable metric(s), ${comparison.rows.filter((r) => r.competitorAhead).length} where a competitor is ahead`,
+      value: comparison as unknown as Record<string, unknown>,
+      sourceUrl: comparison.competitors.find((c) => c.url)?.url,
+    }),
+  ]);
+  return { status: "done", stats: { competitors: comparison.competitors.length, rows: comparison.rows.length } };
 }
 
 async function stageQuestions(ctx: PipelineContext): Promise<StageOutcome> {
@@ -497,6 +538,7 @@ const RUNNERS: Record<Stage, (ctx: PipelineContext) => Promise<StageOutcome>> = 
   research_places: stageResearchPlaces,
   research_geo: stageResearchGeo,
   research_performance: stageResearchPerformance,
+  research_competitors: stageResearchCompetitors,
   bi_build: stageBiBuild,
   questions: stageQuestions,
   await_answers: stageAwaitAnswers,

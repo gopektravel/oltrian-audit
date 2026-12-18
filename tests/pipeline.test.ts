@@ -98,7 +98,7 @@ describe("coordinator pipeline (integration)", () => {
     const final = await repo.stageStatus(audit.id);
     // Optional external-source stages may be skipped when their key is absent.
     // await_answers is a gate: it records 'skipped' when it pauses and stays so on resume.
-    const optional = new Set(["research_places", "await_answers", "research_geo", "research_performance"]);
+    const optional = new Set(["research_places", "await_answers", "research_geo", "research_performance", "research_competitors"]);
     for (const s of STAGES) {
       if (optional.has(s)) expect(["done", "skipped"], s).toContain(final[s]);
       else expect(final[s], s).toBe("done");

@@ -7,7 +7,7 @@ import type { BusinessIntelligence, FinancialInputs, ScenarioResult, SpecialistA
 import type { Synthesis, Review } from "../ai/analysts";
 import type { FindingRow } from "../lib/db/repository";
 
-export const REPORT_SCHEMA_VERSION = 1;
+export const REPORT_SCHEMA_VERSION = 2;
 
 export interface ReportSection {
   id: string;
@@ -66,6 +66,13 @@ export interface ReportDocument {
     maps?: { found: boolean; name?: string; rating?: number; reviewCount?: number; categories?: string[]; address?: string; hours?: string };
     reviews?: { platform: string; rating?: number; count?: number }[];
     localCompetitors?: { name: string; url?: string; reason: string }[];
+    competitorComparison?: {
+      rows: { metric: string; prospect: string; competitors: { name: string; value: string }[]; competitorAhead: boolean }[];
+      aheadWhere: string[];
+      aheadThere: string[];
+      collectedAt: string;
+      limitations: string[];
+    };
     social?: { platform: string; url?: string }[];
     aiVisibility?: { llmsTxt: boolean; allowed: string[]; blocked: string[]; verdict: string };
     technologyCount?: number;
@@ -122,6 +129,17 @@ function specialistMap(assessments: SpecialistAssessment[]): ReportDocument["spe
     out[a.specialist] = { summary: a.summary, score: a.score, strengths: a.strengths, weaknesses: a.weaknesses, actions: a.recommendedActions, unknowns: a.unknowns };
   }
   return out;
+}
+
+/** Only http(s) URLs may reach the report; OSM tags are untrusted input. */
+export function safeHttpUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function buildReport(args: BuildReportArgs): ReportDocument {
@@ -230,7 +248,16 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
           }
         : undefined,
       reviews: args.bi.reviews?.map((r) => ({ platform: r.platform, rating: r.rating, count: r.count })),
-      localCompetitors: args.bi.competitors?.slice(0, 8).map((c) => ({ name: c.name, url: c.url, reason: c.reason })),
+      localCompetitors: args.bi.competitors?.slice(0, 8).map((c) => ({ name: c.name, url: safeHttpUrl(c.url), reason: c.reason })),
+      competitorComparison: args.bi.competitorComparison
+        ? {
+            rows: args.bi.competitorComparison.rows.map((r) => ({ metric: r.metric, prospect: r.prospect, competitors: r.competitors, competitorAhead: r.competitorAhead })),
+            aheadWhere: args.bi.competitorComparison.rows.filter((r) => r.competitorAhead).map((r) => r.metric),
+            aheadThere: args.bi.competitorComparison.rows.filter((r) => !r.competitorAhead).map((r) => r.metric),
+            collectedAt: args.bi.competitorComparison.collectedAt,
+            limitations: args.bi.competitorComparison.limitations,
+          }
+        : undefined,
       social: args.bi.social?.filter((s) => s.found).map((s) => ({ platform: s.platform, url: s.url })),
       aiVisibility: args.bi.website?.aiVisibility
         ? {

@@ -139,9 +139,10 @@ export function competitorsFromPlaces(places: GeoPlace[], businessName: string, 
       name: p.name,
       url: p.website,
       reason: `${p.category ?? "business"}${p.distanceMeters !== undefined ? ` within ${(p.distanceMeters / 1000).toFixed(1)} km` : " nearby"} (OpenStreetMap)`,
-      strengths: p.website ? ["has a website"] : [],
+      strengths: p.website ? ["a website is listed"] : [],
       gaps: p.website ? [] : ["no website listed"],
-      confidence: "verified",
+      // OSM is community data: the listing is a lead, not a verified identity.
+      confidence: "inferred",
     }));
 }
 
