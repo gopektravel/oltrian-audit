@@ -36,3 +36,14 @@ stays bounded no matter how many audits are queued.
 The audit tables live in the OLTRIAN Supabase project (paid plan already in
 place for other apps). AUDIT adds ~22 tables and negligible storage per audit
 (JSONB documents, no binary artefacts in the database).
+
+## Report quality baseline (2026-12-18)
+
+`npx tsx scripts/evaluate-reports.ts` scores every stored report on a fixed rubric
+(evidence breadth/depth, honesty, specificity, section completeness, presentation).
+
+Baseline over 10 reports: **average 0.77**. Newest full audit (Oltrian, all research
+sources active): 0.96 with no missing sections. Weakest areas: older reports lack the
+market/social/AI-visibility sections and carry thin evidence (2-3 collectors), so
+research coverage - not recommendation quality - is the current bottleneck
+(specificity is 1.0 with 0 generic recommendations across all reports).
