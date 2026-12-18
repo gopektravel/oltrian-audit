@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeMessaging, messagingEvidenceFrom } from "../src/research/messaging";
-import { computeDiscoveryImpact, computeWorkflowImpact } from "../src/research/discovery";
+import { computeDiscoveryImpact, computeWorkflowImpact, DISCOVERY_CATALOGUE } from "../src/research/discovery";
 
 const ev = (over: Partial<Parameters<typeof analyzeMessaging>[0]>) => ({
   h1: [],
@@ -81,5 +81,17 @@ describe("operational discovery calculator", () => {
   it("treats unknown feasibility as zero, never as optimistic", () => {
     const i = computeWorkflowImpact({ id: "z", label: "z", executionsPerMonth: 10, minutesPerExecution: 10, employees: 1, feasibility: Number.NaN, savingsShare: 1, hourlyCost: 40 });
     expect(i.recoverableHours).toBe(0);
+  });
+});
+
+describe("discovery catalogue", () => {
+  it("gives every specialist its own workflows and keeps ids unique within one", () => {
+    for (const sp of ["ollie", "web", "spark", "scout", "echo"] as const) {
+      const list = DISCOVERY_CATALOGUE[sp];
+      expect(list.length).toBeGreaterThan(0);
+      expect(new Set(list.map((w) => w.id)).size).toBe(list.length);
+    }
+    expect(DISCOVERY_CATALOGUE.ollie.map((w) => w.id)).toContain("invoicing");
+    expect(DISCOVERY_CATALOGUE.echo.map((w) => w.id)).toContain("phone handling");
   });
 });

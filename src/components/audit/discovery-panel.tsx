@@ -10,7 +10,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { computeDiscoveryImpact, WORKFLOW_PRIORS, type WorkflowAnswer } from "@/research/discovery";
+import { computeDiscoveryImpact, DISCOVERY_CATALOGUE, WORKFLOW_PRIORS, type SpecialistId, type WorkflowAnswer } from "@/research/discovery";
 
 const money = (n: number, currency: string) => {
   try {
@@ -20,20 +20,7 @@ const money = (n: number, currency: string) => {
   }
 };
 
-const WORKFLOWS: [string, string][] = [
-  ["invoicing", "Invoicing"],
-  ["quotations", "Quotations"],
-  ["scheduling", "Scheduling"],
-  ["customer follow-up", "Customer follow-up"],
-  ["customer onboarding", "Customer onboarding"],
-  ["administration", "Administration"],
-  ["data entry", "Data entry"],
-  ["reporting", "Reporting"],
-  ["document processing", "Document processing"],
-  ["inventory", "Inventory"],
-  ["recruitment", "Recruitment"],
-  ["internal communication", "Internal communication"],
-];
+
 
 interface Draft {
   executions: number | null;
@@ -44,9 +31,23 @@ interface Draft {
 
 const empty: Draft = { executions: null, minutes: null, employees: 1, hourly: null };
 
+const SPECIALISTS: [SpecialistId, string][] = [
+  ["ollie", "Ollie - operations"],
+  ["echo", "Echo - communication"],
+  ["web", "Web - website"],
+  ["spark", "Spark - marketing"],
+  ["scout", "Scout - leads"],
+];
+
 export function DiscoveryPanel({ currency = "EUR" }: { currency?: string }) {
-  const [workflow, setWorkflow] = useState("invoicing");
+  const [specialist, setSpecialist] = useState<SpecialistId>("ollie");
+  const workflows = DISCOVERY_CATALOGUE[specialist];
+  const [workflow, setWorkflow] = useState(workflows[0].id);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const pickSpecialist = (sp: SpecialistId) => {
+    setSpecialist(sp);
+    setWorkflow(DISCOVERY_CATALOGUE[sp][0].id);
+  };
   const d = drafts[workflow] ?? empty;
   const set = (patch: Partial<Draft>) => setDrafts((all) => ({ ...all, [workflow]: { ...d, ...patch } }));
 
@@ -56,7 +57,7 @@ export function DiscoveryPanel({ currency = "EUR" }: { currency?: string }) {
         .filter(([, x]) => x.executions !== null && x.minutes !== null)
         .map(([id, x]) => ({
           id,
-          label: WORKFLOWS.find(([w]) => w === id)?.[1] ?? id,
+          label: Object.values(DISCOVERY_CATALOGUE).flat().find((w) => w.id === id)?.label ?? id,
           executionsPerMonth: x.executions!,
           minutesPerExecution: x.minutes!,
           employees: x.employees,
@@ -72,9 +73,23 @@ export function DiscoveryPanel({ currency = "EUR" }: { currency?: string }) {
   return (
     <div className="grid gap-4 md:grid-cols-[1fr_320px]">
       <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5">
+        <div className="eyebrow mb-2">Who is being discovered</div>
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {SPECIALISTS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => pickSpecialist(id)}
+              aria-pressed={specialist === id}
+              className={`rounded-full border px-3 py-1 text-[12px] transition-colors ${specialist === id ? "border-forest bg-forest text-ivory" : "border-line text-muted hover:border-forest hover:text-forest"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="eyebrow mb-2">Workflow</div>
         <div className="flex flex-wrap gap-1.5">
-          {WORKFLOWS.map(([id, label]) => (
+          {workflows.map(({ id, label }) => (
             <button
               key={id}
               type="button"
