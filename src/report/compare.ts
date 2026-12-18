@@ -58,6 +58,24 @@ export function compareReports(previous: CustomerReport, current: CustomerReport
   };
 }
 
+/**
+ * The audit to compare against: the newest earlier audit of the same business
+ * that actually has a report. Earlier audits without a report must not hide an
+ * older one that does.
+ */
+export async function selectPreviousReport(
+  repo: { getReport(id: string): Promise<unknown | null> },
+  current: { id: string; created_at: string; business_name: string; website_url: string | null },
+  priorAudits: (a: { id: string; business_name: string; website_url: string | null }) => Promise<{ id: string; created_at: string }[]>,
+): Promise<{ id: string } | null> {
+  const priors = (await priorAudits(current)).filter((p) => p.id !== current.id && p.created_at < current.created_at);
+  for (const p of priors) {
+    const report = await repo.getReport(p.id);
+    if (report) return { id: p.id };
+  }
+  return null;
+}
+
 /** Specialist score deltas (0-100), only where both audits scored the same specialist. */
 export function compareSpecialistScores(previous: CustomerReport, current: CustomerReport): { specialist: string; before: number; after: number }[] {
   const out: { specialist: string; before: number; after: number }[] = [];

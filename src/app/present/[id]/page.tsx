@@ -8,6 +8,7 @@ import type { ReportDocument } from "@/report/document";
 import { CustomerReportView } from "@/components/report/report-view";
 import { GuidedPresentation } from "@/components/report/guided-presentation";
 import { AuditHistory } from "@/components/report/audit-history";
+import { selectPreviousReport } from "@/report/compare";
 
 export const metadata: Metadata = { title: "Presentation", robots: { index: false, follow: false } };
 
@@ -25,10 +26,11 @@ export default async function PresentationPage({ params, searchParams }: { param
   if (!report) notFound();
   const customer = toCustomerReport(report.document as unknown as ReportDocument);
   if (mode === "history") {
-    // Compare against the most recent EARLIER audit of the same business.
+    // Compare against the most recent EARLIER audit of the same business that has a report.
     const audit = await repo.getAudit(id);
-    const priors = audit ? await repo.priorAudits(audit) : [];
-    const earlier = priors.find((p) => p.created_at < (audit?.created_at ?? ""));
+    const earlier = audit
+      ? await selectPreviousReport(repo, audit, (a) => repo.priorAudits(a))
+      : null;
     const prevReport = earlier ? await repo.getReport(earlier.id) : null;
     return (
       <main className="min-h-screen bg-ivory px-4 py-8 md:px-8">

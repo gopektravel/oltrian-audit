@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareReports, compareSpecialistScores } from "../src/report/compare";
+import { compareReports, compareSpecialistScores, selectPreviousReport } from "../src/report/compare";
 import type { CustomerReport } from "../src/report/customer";
 
 const report = (over: Partial<CustomerReport> = {}): CustomerReport =>
@@ -37,5 +37,25 @@ describe("audit history comparison", () => {
   it("compares specialist scores only when both exist", () => {
     const s = compareSpecialistScores(report(), report({ specialists: { web: { summary: "", score: 75, strengths: [], weaknesses: [], actions: [], unknowns: [] } } as never }));
     expect(s).toEqual([{ specialist: "web", before: 60, after: 75 }]);
+  });
+});
+
+describe("selecting the previous report", () => {
+  const current = { id: "now", created_at: "2026-12-18T00:00:00Z", business_name: "Oltrian", website_url: "https://oltrian.com/" };
+  const repo = (withReport: string[]) => ({ getReport: async (id: string) => (withReport.includes(id) ? { id } : null) });
+  it("skips a newer earlier audit without a report instead of giving up", async () => {
+    const priors = async () => [
+      { id: "newer-no-report", created_at: "2026-12-17T10:00:00Z" },
+      { id: "older-with-report", created_at: "2026-12-17T08:00:00Z" },
+    ];
+    const picked = await selectPreviousReport(repo(["older-with-report"]), current, priors);
+    expect(picked?.id).toBe("older-with-report");
+  });
+  it("never picks a later audit or the audit itself", async () => {
+    const priors = async () => [
+      { id: "later", created_at: "2026-12-19T00:00:00Z" },
+      { id: "now", created_at: "2026-12-18T00:00:00Z" },
+    ];
+    expect(await selectPreviousReport(repo(["later", "now"]), current, priors)).toBeNull();
   });
 });

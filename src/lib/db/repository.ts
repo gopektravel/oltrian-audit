@@ -172,10 +172,18 @@ export class AuditRepository {
     return row;
   }
 
-  /** Earlier audits of the same business (by website, else exact name), newest first. */
+  /**
+   * Earlier audits of the same business, newest first.
+   * A shared website URL alone is NOT the same business (agencies, test data or
+   * shared platforms could collide), so a URL match also requires the same
+   * business name; otherwise the exact name decides.
+   */
   async priorAudits(audit: Pick<AuditRecord, "id" | "business_name" | "website_url">): Promise<AuditRecord[]> {
     const rows = audit.website_url
-      ? await this.db.many<AuditRecord>("select * from audits where id <> $1 and website_url = $2 order by created_at desc limit 6", [audit.id, audit.website_url])
+      ? await this.db.many<AuditRecord>(
+          "select * from audits where id <> $1 and website_url = $2 and lower(business_name) = lower($3) order by created_at desc limit 6",
+          [audit.id, audit.website_url, audit.business_name],
+        )
       : await this.db.many<AuditRecord>("select * from audits where id <> $1 and lower(business_name) = lower($2) order by created_at desc limit 6", [audit.id, audit.business_name]);
     return rows;
   }
