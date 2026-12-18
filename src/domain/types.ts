@@ -187,7 +187,8 @@ export interface CompetitorProfile {
 export interface CompetitorComparisonRow {
   metric: string;
   prospect: string;
-  competitors: { name: string; value: string }[];
+  /** Each cell keeps its source URL so any value can be traced back. */
+  competitors: { name: string; value: string; source?: string }[];
   /** True when at least one competitor beats the prospect on this metric. */
   competitorAhead: boolean;
   sources: string[];

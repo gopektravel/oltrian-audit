@@ -36,8 +36,8 @@ describe("comparison rows", () => {
   it("shows not verified instead of hiding an unmeasured competitor", () => {
     const rows = buildComparisonRows({ name: "Me", a11yViolations: 4 }, [comp({}), comp({ name: "Comp B", a11yViolations: 1 })]);
     expect(rows[0].competitors).toEqual([
-      { name: "Comp A", value: "not verified" },
-      { name: "Comp B", value: "1" },
+      { name: "Comp A", value: "not verified", source: "https://comp-a.example" },
+      { name: "Comp B", value: "1", source: "https://comp-a.example" },
     ]);
     expect(rows[0].competitorAhead).toBe(true);
   });

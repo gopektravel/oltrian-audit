@@ -80,13 +80,13 @@ export function buildComparisonRows(prospect: ProspectMeasures, competitors: Com
   ) => {
     if (pv === undefined) return;
     // Every usable competitor appears: measured value or an explicit "not verified".
-    const cells = usable.map((c) => ({ name: c.name, value: get(c) ?? "not verified", num: cnum?.(c) }));
+    const cells = usable.map((c) => ({ name: c.name, value: get(c) ?? "not verified", num: cnum?.(c), source: c.sources[0] }));
     const measured = cells.filter((x) => x.num !== undefined);
     const competitorAhead = measured.some((x) => x.num !== undefined && pnum !== undefined && (higherIsBetter ? x.num > pnum : x.num < pnum));
     rows.push({
       metric,
       prospect: pv,
-      competitors: cells.map(({ name, value }) => ({ name, value })),
+      competitors: cells.map(({ name, value, source }) => ({ name, value, source })),
       competitorAhead,
       sources: usable.flatMap((c) => c.sources).slice(0, 10),
     });
