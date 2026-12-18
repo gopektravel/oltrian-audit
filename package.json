@@ -20,6 +20,7 @@
     "research:demo": "tsx scripts/research-demo.ts"
   },
   "dependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.6.3",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",

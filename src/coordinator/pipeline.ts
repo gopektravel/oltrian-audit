@@ -17,6 +17,7 @@ import { researchGeo } from "../research/collectors/osm";
 import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
+import { validateStructuredData } from "../research/extract/structured-data";
 import { buildReport } from "../report/document";
 
 export const STAGES = [
@@ -102,13 +103,24 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
     },
   };
   await repo.saveBi(audit.id, merged, "research_website", merged.coverage?.score ?? 0);
+  const home = crawl.pages[0]?.extracted;
+  const a11y = crawl.pages[0]?.a11y ?? [];
+  const sd = validateStructuredData(home?.jsonLd.raw ?? [], {
+    title: home?.title,
+    text: home?.textContent,
+    phones: home ? [...home.links.tel, ...home.contactPoints.filter((c) => c.kind === "phone").map((c) => c.value)] : [],
+  });
   const ev = [
     makeEvidence({ collector: "crawler", kind: "measurement", claim: `Website crawled: ${crawl.pages.length} pages, reachable=${crawl.reachable}`, value: { pages: crawl.pages.map((p) => ({ url: p.url, status: p.status, ms: p.loadMs })) }, sourceUrl: audit.website_url ?? undefined }),
+    makeEvidence({ collector: "structured-data", kind: "measurement", claim: `Structured data: ${sd.types.length ? sd.types.join(", ") : "none"} - ${sd.issues.length} issue(s), score ${Math.round(sd.score * 100)}/100`, value: { types: sd.types, issues: sd.issues, hasLocalBusiness: sd.hasLocalBusiness, score: sd.score }, sourceUrl: websiteUrl }),
+    ...(a11y.length
+      ? [makeEvidence({ collector: "axe", kind: "measurement", claim: `Accessibility: ${a11y.length} WCAG violation type(s) - ${a11y.map((v) => `${v.id} (${v.nodes})`).slice(0, 6).join(", ")}`, value: { violations: a11y }, sourceUrl: websiteUrl })]
+      : []),
     ...(crawl.sitemap.found ? [makeEvidence({ collector: "crawler", kind: "fact", claim: `Sitemap found with ${crawl.sitemap.urlCount} URLs`, sourceUrl: crawl.sitemap.url })] : []),
     ...(crawl.robots.found ? [makeEvidence({ collector: "crawler", kind: "fact", claim: `robots.txt present; ${crawl.robots.disallows.length} disallow rules`, value: { aiCrawlerRules: crawl.robots.aiCrawlerRules }, sourceUrl: new URL("/robots.txt", crawl.finalUrl).toString() })] : []),
   ];
   await repo.addEvidence(audit.id, ev);
-  return { status: "done", stats: { pages: crawl.pages.length, reachable: crawl.reachable, errors: crawl.errors.length } };
+  return { status: "done", stats: { pages: crawl.pages.length, reachable: crawl.reachable, errors: crawl.errors.length, structuredData: sd.score } };
 }
 
 async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> {

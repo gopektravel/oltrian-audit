@@ -104,3 +104,22 @@ Confirmed defects from the source review, all fixed with regression tests:
 
 Known gap (documented, not corrupted): answers change financial inputs, but the shared report only
 reflects them after the next pipeline run; the audit page offers Re-run analysis for that.
+
+## Phase 1 open-source selection (2026-12-18)
+
+Surveyed (read-only research subagent) with repo facts verified locally:
+
+- **Adopted - axe-core via @axe-core/playwright** (4.14.1, MPL-2.0): rule-level WCAG findings
+  on the rendered homepage become evidence; Lighthouse only gives a score.
+- **Adopted - own JSON-LD validator** (`src/research/extract/structured-data.ts`): pure functions,
+  no dependency; validates LocalBusiness identity, NAP consistency and AggregateRating spam.
+- **Adopted - Playwright tracing** (already installed): `context.tracing` captures snapshots and
+  network for debugging audit runs; enabled only when an artifacts directory is available.
+- **Investigate - SearXNG** (AGPL-3.0, self-hosted service): the zero-credential search path the
+  docs already anticipate; not deployed yet, so no action until a search backend matters.
+- **Rejected - Crawl4AI, Crawlee, Trafilatura**: the project already owns a bounded,
+  SSRF-guarded, robots-honouring Playwright+cheerio crawler (D-005); these add runtimes or
+  duplicate it.
+- **Investigate - @mozilla/readability**: only if AI extraction quality proves insufficient.
+- **Deferred - screenshot annotation**: no drop-in Node library; Playwright bounding boxes plus a
+  thin SVG overlay is the pragmatic path when the report needs annotated evidence.

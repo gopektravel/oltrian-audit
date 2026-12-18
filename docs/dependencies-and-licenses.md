@@ -17,6 +17,7 @@ permissive; no GPL/AGPL code is linked into the application.
 | echarts | 6.x | Apache-2.0 | charts |
 | motion | 15.x | MIT | UI motion |
 | ipaddr.js | 2.x | MIT | SSRF IP classification |
+| @axe-core/playwright + axe-core | 4.14.1 | MPL-2.0 (file-level copyleft; used unmodified as a dependency, not forked) | accessibility rule findings |
 | robots-parser | 3.x | MPL-2.0 (file-level copyleft; used unmodified as a dependency, not forked) | robots.txt evaluation |
 | tailwindcss | ^4.3.5 | MIT | styling |
 | typescript | ^5.7 | Apache-2.0 | build tooling |
@@ -24,7 +25,7 @@ permissive; no GPL/AGPL code is linked into the application.
 | tsx | ^4.19 | MIT | TS script runner |
 
 Notes:
-- MPL-2.0 (robots-parser) is file-level copyleft: it requires publication of modifications to
+- MPL-2.0 (robots-parser, axe-core) is file-level copyleft: it requires publication of modifications to
   its own files only, which we do not make. It is compatible with MIT distribution.
 - Research data from third parties (e.g. webappanalyzer technology fingerprints) must be
   checked before redistribution; we currently use our own detection heuristics only.

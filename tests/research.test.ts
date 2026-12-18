@@ -5,6 +5,7 @@ import { matchFingerprints, FINGERPRINTS } from "../src/research/extract/fingerp
 import { haversine, osmTagsFor } from "../src/research/collectors/osm";
 import { selectBestPlace } from "../src/research/collectors/places";
 import { parseMapsPlace, resolveMapsLink } from "../src/research/collectors/maps-link";
+import { validateStructuredData } from "../src/research/extract/structured-data";
 import { summarizeAiVisibility } from "../src/research/collectors/crawler";
 
 describe("AI search visibility", () => {
@@ -138,5 +139,33 @@ describe("maps link parsing", () => {
       fetchImpl: async () => ({ finalUrl: "https://www.google.com/maps/place/Haven+Legal/@51.05,3.72,15z" }),
     });
     expect(p?.name).toBe("Haven Legal");
+  });
+});
+
+describe("structured data validation", () => {
+  const bakery = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", name: "Bakkerij Van Damme", url: "https://bakkerijvandamme.be" },
+      { "@type": "Bakery", name: "Bakkerij Van Damme", telephone: "+32 50 123 456", address: { "@type": "PostalAddress", streetAddress: "Markt 1", addressLocality: "Bruges", postalCode: "8000", addressCountry: "BE" }, openingHoursSpecification: [{ "@type": "OpeningHoursSpecification", dayOfWeek: "Mo" }] },
+    ],
+  };
+  it("accepts a complete LocalBusiness graph", () => {
+    const r = validateStructuredData([bakery], { phones: ["+3250123456"] });
+    expect(r.hasLocalBusiness).toBe(true);
+    expect(r.types).toContain("Bakery");
+    expect(r.issues.filter((i) => i.severity === "high")).toEqual([]);
+    expect(r.score).toBeGreaterThan(0.7);
+  });
+  it("flags a missing telephone and inconsistent NAP", () => {
+    const noPhone = { "@type": "Dentist", name: "Molaris", address: { "@type": "PostalAddress", streetAddress: "A", addressLocality: "Ghent", postalCode: "9000", addressCountry: "BE" }, telephone: "+32 9 000 0000" };
+    const r = validateStructuredData([noPhone], { phones: ["+32 9 111 1111"] });
+    expect(r.issues.map((i) => i.property)).toContain("telephone");
+    expect(r.issues.some((i) => /does not appear/.test(i.message))).toBe(true);
+  });
+  it("reports no data honestly", () => {
+    const r = validateStructuredData([]);
+    expect(r.score).toBe(0);
+    expect(r.issues[0].severity).toBe("high");
   });
 });

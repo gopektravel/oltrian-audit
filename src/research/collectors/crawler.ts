@@ -32,6 +32,8 @@ export interface CrawledPage {
   extracted: ExtractedPage;
   rendered: boolean;
   screenshotPath?: string;
+  /** Rule-level WCAG violations from axe (homepage render only). */
+  a11y?: { id: string; impact: string; help: string; nodes: number }[];
   error?: string;
 }
 
@@ -142,12 +144,14 @@ export function normalizeUrl(raw: string): string | null {
 async function openRenderer(opts: { headless: boolean; screenshotDir?: string }) {
   const { chromium } = await import("playwright");
   const { guardBrowserContext } = await import("../net/browser-guard");
+  const { default: AxeBuilder } = await import("@axe-core/playwright");
   const browser = await chromium.launch({ headless: opts.headless, args: ["--disable-dev-shm-usage", "--no-sandbox"] });
   return {
     browser,
-    async capture(url: string, timeoutMs: number, screenshotPath?: string) {
+    async capture(url: string, timeoutMs: number, screenshotPath?: string, tracePath?: string) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, userAgent: "OltrianAuditBot/1.0" });
       const guard = await guardBrowserContext(context);
+      if (tracePath) await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
       const page = await context.newPage();
       const started = Date.now();
       try {
@@ -157,7 +161,14 @@ async function openRenderer(opts: { headless: boolean; screenshotDir?: string })
         if (screenshotPath) {
           await page.screenshot({ path: screenshotPath, fullPage: false });
         }
-        return { status: response?.status() ?? 0, html, loadMs: Date.now() - started, blockedRequests: guard.blocked };
+        // Rule-level WCAG findings (Lighthouse only gives a score).
+        const a11y = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze()
+          .then((r) => r.violations.map((v) => ({ id: v.id, impact: v.impact ?? "minor", help: v.help, nodes: v.nodes.length })))
+          .catch(() => [] as { id: string; impact: string; help: string; nodes: number }[]);
+        if (tracePath) await context.tracing.stop({ path: tracePath });
+        return { status: response?.status() ?? 0, html, loadMs: Date.now() - started, blockedRequests: guard.blocked, a11y };
       } finally {
         await context.close();
       }
@@ -236,6 +247,7 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
       let loadMs = 0;
       let bytes = 0;
       let screenshotPath: string | undefined;
+      let a11y: CrawledPage["a11y"];
       try {
         res = await safeFetch(job.url, { timeoutMs, maxBytes, userAgent: ua });
         status = res.status;
@@ -267,6 +279,7 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
             status = r.status || status;
             rendered = true;
             loadMs = r.loadMs;
+            a11y = r.a11y;
           } else if (r.blockedRequests.length > 0) {
             errors.push(`render ${job.url}: ${r.blockedRequests.length} request(s) blocked by SSRF guard; kept static HTML`);
           }
@@ -276,7 +289,7 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
       }
 
       const extracted = extractPage({ url: job.url, status, html, headers: res.headers });
-      const page: CrawledPage = { url: job.url, status, loadMs, bytes, extracted, rendered, screenshotPath, };
+      const page: CrawledPage = { url: job.url, status, loadMs, bytes, extracted, rendered, screenshotPath, a11y };
       pages.push(page);
       await opts.onPage?.(page);
 
