@@ -52,3 +52,10 @@ describe("comparison rows", () => {
     expect(c.rows[0].sources).toContain("https://comp-a.example");
   });
 });
+
+describe("same-brand branches are not competitors", () => {
+  it("excludes a branch of the prospect's own chain", () => {
+    expect(isComparable({ name: "Van Damme Bruges", brand: "Van Damme", prospectName: "Bakkerij Van Damme", prospectBrand: "Van Damme" })).toBe(false);
+    expect(isComparable({ name: "Other Bakery", brand: "Other", prospectName: "Bakkerij Van Damme", prospectBrand: "Van Damme" })).toBe(true);
+  });
+});

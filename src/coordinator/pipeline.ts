@@ -309,7 +309,7 @@ async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutc
   if (process.env.RESEARCH_COMPETITORS === "false") return { status: "skipped", stats: { reason: "disabled by RESEARCH_COMPETITORS" } };
   const biRow = await repo.getBi(audit.id);
   const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
-  const candidates = (bi.competitors ?? []).map((c) => ({ name: c.name, url: c.url, category: bi.identity.industry?.value, distanceKm: undefined as number | undefined }));
+  const candidates = (bi.competitors ?? []).map((c) => ({ name: c.name, url: c.url, category: bi.identity.industry?.value, distanceKm: undefined as number | undefined, brand: undefined as string | undefined }));
   if (!candidates.some((c) => c.url)) return { status: "skipped", stats: { reason: "no competitor websites known" } };
   const home = bi.website;
   const comparison = await researchCompetitors(

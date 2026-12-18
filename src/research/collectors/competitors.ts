@@ -16,7 +16,9 @@ import { buildCompetitorComparison, isComparable, type CompetitorMeasures, type 
 export interface SurveyOptions {
   prospectName: string;
   prospectCategory?: string;
-  candidates: { name: string; url?: string; category?: string; distanceKm?: number }[];
+  /** The prospect's own brand/chain, if known - same-brand branches are excluded. */
+  prospectBrand?: string;
+  candidates: { name: string; url?: string; category?: string; distanceKm?: number; brand?: string }[];
   maxCompetitors?: number;
   maxPages?: number;
   lighthouse?: boolean;
@@ -24,8 +26,16 @@ export interface SurveyOptions {
 }
 
 export async function surveyCompetitors(opts: SurveyOptions): Promise<CompetitorMeasures[]> {
+  const seen = new Set<string>();
   const picked = opts.candidates
-    .filter((c) => c.url && isComparable({ name: c.name, category: c.category, distanceKm: c.distanceKm, prospectName: opts.prospectName, prospectCategory: opts.prospectCategory }))
+    .filter((c) => c.url && isComparable({ name: c.name, category: c.category, distanceKm: c.distanceKm, prospectName: opts.prospectName, prospectCategory: opts.prospectCategory, brand: c.brand, prospectBrand: opts.prospectBrand }))
+    // One entry per business: duplicate OSM elements and repeated websites collapse.
+    .filter((c) => {
+      const key = `${c.name.toLowerCase()}|${c.url!.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .slice(0, opts.maxCompetitors ?? 3);
   const out: CompetitorMeasures[] = [];
   for (const c of picked) {

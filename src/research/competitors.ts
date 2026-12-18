@@ -43,9 +43,11 @@ export interface CompetitorMeasures {
  * Is this OSM place comparable? Same-ish category, close by, and not the
  * prospect itself. OSM tags are free-form, so we compare loosely.
  */
-export function isComparable(opts: { name: string; category?: string; distanceKm?: number; prospectName: string; prospectCategory?: string }): boolean {
+export function isComparable(opts: { name: string; category?: string; distanceKm?: number; prospectName: string; prospectCategory?: string; brand?: string; prospectBrand?: string }): boolean {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (norm(opts.name) === norm(opts.prospectName)) return false;
+  // A same-brand branch of the prospect's own chain is not a competitor.
+  if (opts.brand && opts.prospectBrand && norm(opts.brand) === norm(opts.prospectBrand)) return false;
   if (opts.distanceKm !== undefined && opts.distanceKm > 25) return false;
   if (!opts.prospectCategory || !opts.category) return true;
   const a = opts.prospectCategory.toLowerCase().split(/[;,/]/)[0].trim();
