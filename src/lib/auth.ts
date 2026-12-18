@@ -9,6 +9,7 @@
 import { cookies } from "next/headers";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isSupabaseOperator, supabaseConfigured } from "./supabase/server";
+import { WORKSPACE_SESSION_COOKIE, isAuditOperator, verifyWorkspaceSession } from "./workspace-session";
 
 export const OPERATOR_COOKIE = "audit_operator";
 
@@ -43,7 +44,15 @@ export async function isOperator(): Promise<boolean> {
   const configured = process.env.AUDIT_OPERATOR_TOKEN;
   if (value && configured && safeEqual(value, operatorCookieValue(configured))) return true;
   // Production mode: OLTRIAN Supabase account on the operator allowlist.
-  if (supabaseConfigured()) return isSupabaseOperator();
+  if (supabaseConfigured() && (await isSupabaseOperator())) return true;
+  // Single sign-on: the main OLTRIAN app's signed workspace session
+  // (oltrian_session on .oltrian.com), verified server-side and restricted
+  // to allowlisted founder/admin accounts.
+  const ws = jar.get(WORKSPACE_SESSION_COOKIE)?.value;
+  if (ws) {
+    const session = await verifyWorkspaceSession(ws, process.env.OLTRIAN_DEV_SESSION_SECRET);
+    if (isAuditOperator(session)) return true;
+  }
   return false;
 }
 
