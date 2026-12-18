@@ -31,12 +31,13 @@ export async function createAuditAction(_prev: CreateAuditState, formData: FormD
   const websiteUrl = cleanUrl(String(formData.get("websiteUrl") ?? ""));
   if (formData.get("websiteUrl") && !websiteUrl) return { error: "That website URL does not look valid." };
   const mapsUrl = cleanUrl(String(formData.get("mapsUrl") ?? ""));
-  let location = String(formData.get("location") ?? "").trim() || null;
+  const location = String(formData.get("location") ?? "").trim() || null;
+  let coordinates: { lat: number; lng: number } | undefined;
   // One link is enough: resolve a Maps link into the business identity.
   if (!businessName && mapsUrl) {
     const place = await resolveMapsLink(mapsUrl);
     if (place?.name) businessName = place.name;
-    if (place?.lat !== undefined && !location) location = `${place.lat.toFixed(4)}, ${place.lng!.toFixed(4)}`;
+    if (place?.lat !== undefined && place.lng !== undefined) coordinates = { lat: place.lat, lng: place.lng };
   }
   if (!businessName) return { error: "A business name is required (or a Google Maps link we can resolve)." };
   const scoutCompany = String(formData.get("scoutCompany") ?? "").trim() || null;
@@ -51,7 +52,7 @@ export async function createAuditAction(_prev: CreateAuditState, formData: FormD
     language: String(formData.get("language") ?? "en"),
     currency: String(formData.get("currency") ?? "EUR"),
     industry: String(formData.get("industry") ?? "").trim() || null,
-    metadata: scoutCompany ? { scoutCompany } : {},
+    metadata: { ...(scoutCompany ? { scoutCompany } : {}), ...(coordinates ? { coordinates } : {}) },
   });
   const startResearch = formData.get("startResearch") === "on";
   if (startResearch) {

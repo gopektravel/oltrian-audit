@@ -256,7 +256,8 @@ async function stageResearchGeo(ctx: PipelineContext): Promise<StageOutcome> {
   const biRow = await repo.getBi(audit.id);
   const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
   const industry = audit.industry ?? bi.identity.industry?.value;
-  const outcome = await researchGeo(audit.business_name, audit.location ?? bi.identity.locations[0]?.value.city, industry);
+  const coords = (audit.metadata as { coordinates?: { lat: number; lng: number } }).coordinates;
+  const outcome = await researchGeo(audit.business_name, audit.location ?? bi.identity.locations[0]?.value.city, industry, coords ? { coordinates: coords } : {});
   if (outcome.location && !bi.identity.locations.length) {
     bi.identity.locations = [{ value: { city: outcome.location.displayName.split(",")[0], latitude: outcome.location.lat, longitude: outcome.location.lon }, confidence: "verified", source: "OpenStreetMap Nominatim" }];
   }

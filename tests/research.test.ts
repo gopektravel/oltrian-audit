@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { convert, parseEcbXml } from "../src/research/collectors/ecb";
 import { domainIntel } from "../src/research/collectors/domain";
 import { matchFingerprints, FINGERPRINTS } from "../src/research/extract/fingerprints";
-import { haversine, osmTagsFor } from "../src/research/collectors/osm";
+import { haversine, osmTagsFor, researchGeo } from "../src/research/collectors/osm";
 import { selectBestPlace } from "../src/research/collectors/places";
 import { parseMapsPlace, resolveMapsLink } from "../src/research/collectors/maps-link";
 import { validateStructuredData } from "../src/research/extract/structured-data";
@@ -167,5 +167,20 @@ describe("structured data validation", () => {
     const r = validateStructuredData([]);
     expect(r.score).toBe(0);
     expect(r.issues[0].severity).toBe("high");
+  });
+});
+
+describe("geo research with known coordinates", () => {
+  it("uses coordinates directly and never geocodes them as a place name", async () => {
+    let called = 0;
+    const fakeFetch = (async () => {
+      called++;
+      return new Response('{"elements": []}', { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const out = await researchGeo("Bakkerij Van Damme", undefined, "Bakery", { fetchImpl: fakeFetch, coordinates: { lat: 51.2049, lng: 3.2247 } });
+    expect(out.status).toBe("done");
+    expect(out.location).toMatchObject({ lat: 51.2049, lon: 3.2247 });
+    // Only the Overpass query ran - no Nominatim geocode.
+    expect(called).toBe(1);
   });
 });

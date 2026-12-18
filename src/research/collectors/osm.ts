@@ -168,11 +168,15 @@ export function competitorsFromPlaces(places: GeoPlace[], businessName: string, 
 }
 
 /** Full geo research for one audit. */
-export async function researchGeo(businessName: string, location: string | undefined, industry: string | undefined, opts: { fetchImpl?: typeof fetch } = {}): Promise<GeoOutcome> {
-  if (!location) return { status: "unavailable", reason: "no location to geocode" };
+export async function researchGeo(businessName: string, location: string | undefined, industry: string | undefined, opts: { fetchImpl?: typeof fetch; coordinates?: { lat: number; lng: number } } = {}): Promise<GeoOutcome> {
+  if (!location && !opts.coordinates) return { status: "unavailable", reason: "no location to geocode" };
   try {
-    // Nominatim usage policy: max 1 request/second - space the two attempts.
-    const loc = (await geocode(`${businessName}, ${location}`, opts)) ?? (await sleep(1100).then(() => geocode(location, opts)));
+    // Known coordinates (e.g. from a Maps link) are used as-is: geocoding a
+    // coordinate string would resolve to an arbitrary nearby POI.
+    const loc = opts.coordinates
+      ? { lat: opts.coordinates.lat, lon: opts.coordinates.lng, displayName: location ?? `${opts.coordinates.lat}, ${opts.coordinates.lng}` }
+      // Nominatim usage policy: max 1 request/second - space the two attempts.
+      : ((await geocode(`${businessName}, ${location}`, opts)) ?? (await sleep(1100).then(() => geocode(location!, opts))));
     if (!loc) return { status: "unavailable", reason: `could not geocode ${location}` };
     const places = await nearbyBusinesses(loc.lat, loc.lon, industry, opts);
     return { status: "done", location: loc, nearby: places.slice(0, 40), competitors: competitorsFromPlaces(places, businessName) };
