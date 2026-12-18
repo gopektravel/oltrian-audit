@@ -20,6 +20,8 @@ export interface GeoPlace {
   /** Chain/operator identity from OSM tags - used to exclude same-brand branches as competitors. */
   brand?: string;
   operator?: string;
+  /** Social profile URLs listed in OSM (contact:facebook, contact:instagram, ...). */
+  social?: { platform: string; url: string }[];
 }
 
 export interface GeoOutcome {
@@ -114,6 +116,17 @@ export async function nearbyBusinesses(lat: number, lon: number, industry: strin
           phone: tags.phone ?? tags["contact:phone"],
           brand: tags.brand,
           operator: tags.operator,
+          social: (
+            [
+              ["facebook", tags["contact:facebook"]],
+              ["instagram", tags["contact:instagram"]],
+              ["linkedin", tags["contact:linkedin"]],
+              ["tiktok", tags["contact:tiktok"]],
+              ["youtube", tags["contact:youtube"]],
+            ] as [string, string | undefined][]
+          )
+            .filter(([, u]) => Boolean(u))
+            .map(([platform, url]) => ({ platform, url: url! })),
         });
       }
       return out.sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));

@@ -20,6 +20,7 @@ import { makeEvidence } from "../research/evidence";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
 import { analyzeMessaging, messagingEvidenceFrom } from "../research/messaging";
+import { researchSocial, socialSourcesFrom } from "../research/social";
 import { validateStructuredData } from "../research/extract/structured-data";
 import { buildReport } from "../report/document";
 
@@ -170,6 +171,24 @@ async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> 
     score: 0,
   };
   bi.coverage.score = moduleScore(bi.coverage.modules);
+  // Social presence from three independent sources (never read absence from a block).
+  const nearby = ((await repo.getStagePayload(audit.id, "nearby")) as { places?: { name: string; social?: { platform: string; url: string }[] }[] } | null)?.places ?? [];
+  const self = nearby.find((p) => p.name.toLowerCase() === audit.business_name.toLowerCase());
+  const sources = socialSourcesFrom({ websiteLinks: bi.social?.map((x) => x.url ?? "").filter((u): u is string => Boolean(u)), osm: self?.social, places: outcome.maps?.social });
+  const social = await researchSocial(sources, { checkUrl: process.env.RESEARCH_SOCIAL_CHECK === "false" ? async () => 0 : undefined });
+  bi.social = social.presence;
+  bi.coverage.modules.social = social.summary.found || social.summary.restricted ? "done" : "partial";
+  if (social.presence.some((x) => x.found)) {
+    await repo.addEvidence(audit.id, [
+      makeEvidence({
+        collector: "social",
+        kind: "fact",
+        claim: `Social presence: ${social.presence.filter((x) => x.found).map((x) => `${x.platform} (${x.status})`).join(", ")}${social.summary.notFound ? `; no trace of ${social.presence.filter((x) => !x.found).map((x) => x.platform).join(", ")}` : ""}`,
+        value: { presence: social.presence, summary: social.summary },
+        sourceUrl: social.presence.find((x) => x.url)?.url,
+      }),
+    ]);
+  }
   await repo.saveBi(audit.id, bi, "research_places", bi.coverage.score);
   if (outcome.maps?.found) {
     await repo.addEvidence(audit.id, [
@@ -250,6 +269,7 @@ async function stageResearchGeo(ctx: PipelineContext): Promise<StageOutcome> {
   bi.coverage.score = moduleScore(bi.coverage.modules);
   await repo.saveBi(audit.id, bi, "research_geo", bi.coverage.score);
   if (outcome.status === "done") {
+    await repo.saveStagePayload(audit.id, "nearby", { places: outcome.nearby ?? [] });
     await repo.addEvidence(audit.id, [
       makeEvidence({
         collector: "openstreetmap",

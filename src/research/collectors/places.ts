@@ -24,6 +24,11 @@ const FIELDS = [
   "places.websiteUri",
   "places.regularOpeningHours",
   "places.photos",
+  "places.instagramUri",
+  "places.facebookUri",
+  "places.tiktokUri",
+  "places.youtubeUri",
+  "places.linkedinUri",
 ].join(",");
 
 /**
@@ -104,6 +109,11 @@ export async function lookupMapsPresence(
         websiteUri?: string;
         regularOpeningHours?: { weekdayDescriptions?: string[] };
         photos?: unknown[];
+        instagramUri?: string;
+        facebookUri?: string;
+        tiktokUri?: string;
+        youtubeUri?: string;
+        linkedinUri?: string;
       }[];
     };
     const p = selectBestPlace(data.places ?? [], opts.businessName ?? query.split(" ").slice(0, 4).join(" "), opts.location);
@@ -121,6 +131,17 @@ export async function lookupMapsPresence(
         website: p.websiteUri,
         hours: p.regularOpeningHours?.weekdayDescriptions?.join("; "),
         hasPhotos: (p.photos?.length ?? 0) > 0,
+        social: (
+          [
+            ["instagram", p.instagramUri],
+            ["facebook", p.facebookUri],
+            ["tiktok", p.tiktokUri],
+            ["youtube", p.youtubeUri],
+            ["linkedin", p.linkedinUri],
+          ] as [string, string | undefined][]
+        )
+          .filter(([, u]) => Boolean(u))
+          .map(([platform, url]) => ({ platform, url: url! })),
         source: "Google Places",
       },
     };

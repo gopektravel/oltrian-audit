@@ -131,6 +131,8 @@ export interface MapsPresence {
   website?: string;
   hours?: string;
   hasPhotos?: boolean;
+  /** Social profile URLs reported by the source (Places), when available. */
+  social?: { platform: string; url: string }[];
   source?: string;
 }
 
@@ -149,6 +151,14 @@ export interface SocialPresence {
   found: boolean;
   followers?: number;
   lastActivity?: string;
+  /**
+   * How this was established. "verified" = URL reachable now;
+   * "listed" = URL found in a public listing but not fetched;
+   * "not_found" = research completed and found nothing;
+   * "restricted" = platform blocks automated access (never read as absence).
+   */
+  status?: "verified" | "listed" | "not_found" | "restricted";
+  source?: string;
 }
 
 export interface CompetitorSummary {
