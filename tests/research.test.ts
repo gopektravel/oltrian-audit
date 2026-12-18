@@ -3,6 +3,8 @@ import { convert, parseEcbXml } from "../src/research/collectors/ecb";
 import { domainIntel } from "../src/research/collectors/domain";
 import { matchFingerprints, FINGERPRINTS } from "../src/research/extract/fingerprints";
 import { haversine, osmTagsFor } from "../src/research/collectors/osm";
+import { selectBestPlace } from "../src/research/collectors/places";
+import { parseMapsPlace, resolveMapsLink } from "../src/research/collectors/maps-link";
 import { summarizeAiVisibility } from "../src/research/collectors/crawler";
 
 describe("AI search visibility", () => {
@@ -90,5 +92,51 @@ describe("OSM helpers", () => {
     const d = haversine(51.05, 3.72, 50.85, 4.35);
     expect(d).toBeGreaterThan(45_000);
     expect(d).toBeLessThan(55_000);
+  });
+});
+
+describe("places identity selection", () => {
+  const place = (name: string, address: string, reviews = 10) => ({
+    displayName: { text: name },
+    formattedAddress: address,
+    userRatingCount: reviews,
+  });
+  it("picks the exact business over a more prominent unrelated first result", () => {
+    const best = selectBestPlace(
+      [place("Van Damme Bakery Group", "Antwerp, Belgium", 900), place("Bakkerij Van Damme", "Bruges, Belgium", 40)],
+      "Bakkerij Van Damme",
+      "Bruges",
+    );
+    expect(best?.displayName?.text).toBe("Bakkerij Van Damme");
+  });
+  it("rejects candidates without a convincing identity match", () => {
+    const best = selectBestPlace([place("Some Other Shop", "Ghent, Belgium")], "Klein & Groen", "Ghent");
+    expect(best).toBeNull();
+  });
+  it("prefers the branch matching the location", () => {
+    const best = selectBestPlace(
+      [place("Haven Legal", "Rotterdam, Netherlands", 200), place("Haven Legal", "Ghent, Belgium", 50)],
+      "Haven Legal",
+      "Ghent",
+    );
+    expect(best?.formattedAddress).toContain("Ghent");
+  });
+});
+
+describe("maps link parsing", () => {
+  it("extracts the business name and coordinates from a Maps URL", () => {
+    const p = parseMapsPlace("https://www.google.com/maps/place/Bakkerij+Van+Damme/@51.205,3.225,17z/data=!4m6");
+    expect(p?.name).toBe("Bakkerij Van Damme");
+    expect(p?.lat).toBeCloseTo(51.205);
+    expect(p?.lng).toBeCloseTo(3.225);
+  });
+  it("ignores non-Google URLs", () => {
+    expect(parseMapsPlace("https://example.com/maps/place/Whatever")).toBeNull();
+  });
+  it("resolves a short link through its redirect", async () => {
+    const p = await resolveMapsLink("https://maps.app.goo.gl/abc", {
+      fetchImpl: async () => ({ finalUrl: "https://www.google.com/maps/place/Haven+Legal/@51.05,3.72,15z" }),
+    });
+    expect(p?.name).toBe("Haven Legal");
   });
 });

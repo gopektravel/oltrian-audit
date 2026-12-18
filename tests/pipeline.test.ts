@@ -74,16 +74,19 @@ describe("coordinator pipeline (integration)", () => {
     await repo.enqueueJob(audit.id);
     const ai = new ScriptedProvider();
     const coord = new Coordinator({ db, ai, workerId: "test-worker", artifactsDir: "/tmp/opencode/audit-artifacts", log: () => {} });
+    // Strict mode is opt-in: unanswered essential questions then pause the pipeline.
+    process.env.AWAIT_ANSWERS = "strict";
     const out = await coord.runOnce(1);
     expect(out.results[0].ok, out.results[0].error).toBe(true);
 
-    // await_answers pauses (essential questions unanswered)
+    // await_answers pauses (essential questions unanswered) only in strict mode
     const stages = await repo.stageStatus(audit.id);
     expect(stages.research_website).toBe("done");
     expect(stages.await_answers).toBe("skipped");
     expect(stages.assess_specialists).toBeUndefined();
 
-    // resume: answer the essential questions and re-run
+    // resume: answer the essential questions and re-run (back to the autonomous default)
+    delete process.env.AWAIT_ANSWERS;
     const questions = await repo.listQuestions(audit.id);
     for (const q of questions.filter((x) => x.priority >= 85)) {
       await repo.answerQuestion(audit.id, q.key, q.input_type === "currency" || q.input_type === "number" ? 1000 : q.input_type === "percent" ? 20 : "x", "answered");

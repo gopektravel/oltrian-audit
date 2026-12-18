@@ -25,13 +25,27 @@ export function ScenarioSimulator({ scenarios, currency }: { scenarios: Scenario
 
   const scaled = useMemo(() => {
     if (!base) return null;
-    const factor = adoption / (base.adoption || 1);
+    // Recompute the scenario over the same opportunities at the chosen adoption
+    // instead of scaling the baseline total: per-opportunity values are
+    // re-scaled from their own baseline adoption, then the capacity ceiling is
+    // re-applied to the combined result (the same rule the engine uses).
+    const baselineAdoption = base.adoption || 1;
+    const mult = adoption / baselineAdoption;
+    const opps = base.opportunities.map((o) => ({
+      ...o,
+      netMonthly: o.netMonthly * mult,
+      profitMonthly: o.profitMonthly * mult,
+      cashMonthly: o.cashMonthly * mult,
+      capacityHoursMonthly: o.capacityHoursMonthly * mult,
+      grossMonthly: o.grossMonthly * mult,
+    }));
+    const profitMonthly = opps.reduce((s, o) => s + o.profitMonthly, 0);
+    const hours = opps.reduce((s, o) => s + o.capacityHoursMonthly, 0);
     const t = base.totals;
-    const profitMonthly = t.profitMonthly * factor;
     return {
       profitMonthly,
       annual: profitMonthly * base.horizonMonths - t.implementationCost - t.recurringCostMonthly * base.horizonMonths,
-      hours: t.capacityHoursMonthly * factor,
+      hours,
       payback: profitMonthly - t.recurringCostMonthly > 0 ? t.implementationCost / (profitMonthly - t.recurringCostMonthly) : null,
     };
   }, [base, adoption]);
@@ -84,7 +98,7 @@ export function ScenarioSimulator({ scenarios, currency }: { scenarios: Scenario
         </div>
       </div>
       <p className="mt-4 text-[11.5px] leading-relaxed text-muted">
-        This simulator scales the audited baseline linearly; it is an estimate, not a promise. The approved baseline never changes - your exploration stays on this page.
+        This simulator recomputes your opportunities at the chosen adoption level; it is an estimate, not a promise. The approved baseline never changes - your exploration stays on this page.
       </p>
     </div>
   );

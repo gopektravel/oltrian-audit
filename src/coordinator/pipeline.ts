@@ -20,8 +20,8 @@ import { makeEvidence } from "../research/evidence";
 import { buildReport } from "../report/document";
 
 export const STAGES = [
-  "research_website",
   "research_places",
+  "research_website",
   "research_geo",
   "research_performance",
   "bi_build",
@@ -74,9 +74,12 @@ export const STAGE_LABELS: Record<Stage, string> = {
 
 async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome> {
   const { audit, repo } = ctx;
-  if (!audit.website_url) return { status: "skipped", stats: { reason: "no website" } };
-  const crawl = await crawlWebsite(audit.website_url, {
-    maxPages: Number(process.env.RESEARCH_MAX_PAGES ?? 8),
+  // Re-read: identity resolution in the Places stage may have discovered the website.
+  const fresh = (await repo.getAudit(audit.id)) ?? audit;
+  const websiteUrl = fresh.website_url ?? audit.website_url;
+  if (!websiteUrl) return { status: "skipped", stats: { reason: "no website" } };
+  const crawl = await crawlWebsite(websiteUrl, {
+    maxPages: Number(process.env.RESEARCH_MAX_PAGES ?? 16),
     concurrency: Number(process.env.RESEARCH_CONCURRENCY ?? 3),
     timeoutMs: Number(process.env.RESEARCH_PAGE_TIMEOUT_MS ?? 25_000),
     maxBytes: Number(process.env.RESEARCH_MAX_BYTES ?? 3_000_000),
@@ -111,7 +114,7 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
 async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> {
   const { audit, repo } = ctx;
   const query = [audit.business_name, audit.location, audit.country].filter(Boolean).join(" ");
-  const outcome = await lookupMapsPresence(query);
+  const outcome = await lookupMapsPresence(query, { businessName: audit.business_name, location: audit.location ?? undefined });
   const biRow = await repo.getBi(audit.id);
   const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
   bi.maps = outcome.maps;
@@ -131,8 +134,9 @@ async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> 
     await repo.addEvidence(audit.id, [
       makeEvidence({ collector: "places", kind: "map", claim: `Google Maps presence: rating ${outcome.maps.rating ?? "n/a"} from ${outcome.maps.reviewCount ?? 0} reviews`, value: outcome.maps as unknown as Record<string, unknown>, sourceUrl: "https://maps.google.com" }),
     ]);
-    if (!audit.maps_url && outcome.maps.website) {
-      await repo.updateAudit(audit.id, { maps_url: outcome.maps.website });
+    if (!audit.website_url && outcome.maps.website) {
+      await repo.updateAudit(audit.id, { website_url: outcome.maps.website });
+      ctx.log(`website discovered via Google Places: ${outcome.maps.website}`);
     }
   }
   return { status: outcome.status === "done" ? "done" : "skipped", stats: { status: outcome.status, reason: outcome.reason } };
@@ -274,11 +278,15 @@ async function stageAwaitAnswers(ctx: PipelineContext): Promise<StageOutcome> {
   const essential = questions.filter((q) => q.priority >= 85 && q.answer_state === "unanswered");
   // Operator may start the analysis without answering everything.
   const force = Boolean((job.checkpoint as { force_analysis?: boolean }).force_analysis);
-  if (essential.length > 0 && !force) {
+  // The preliminary audit always completes autonomously: unanswered essential
+  // questions are carried into the report as open uncertainties, and the owner
+  // can answer them later to refine it. Only an explicit hold pauses the pipeline.
+  const hold = process.env.AWAIT_ANSWERS === "strict" && !force;
+  if (essential.length > 0 && hold) {
     await repo.setStatus(audit.id, "awaiting_answers");
     return { status: "skipped", stats: { unansweredEssential: essential.map((q) => q.key) } };
   }
-  return { status: "done", stats: { unanswered: questions.filter((q) => q.answer_state === "unanswered").length } };
+  return { status: "done", stats: { unanswered: questions.filter((q) => q.answer_state === "unanswered").length, essentialOpen: essential.map((q) => q.key) } };
 }
 
 async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcome> {

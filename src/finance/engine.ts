@@ -56,12 +56,16 @@ function baseResult(id: string, title: string, specialist: OpportunityResult["sp
   };
 }
 
-/** Effective margin: contribution margin wins, else gross margin, else unknown (warning). */
-export function effectiveMargin(inputs: FinancialInputs, result: OpportunityResult): number {
+/**
+ * Effective margin: contribution margin wins, else gross margin, else unknown.
+ * An unknown margin returns null so callers keep profit unknown instead of
+ * treating gross revenue as profit.
+ */
+export function effectiveMargin(inputs: FinancialInputs, result: OpportunityResult): number | null {
   const m = inputs.contributionMargin ?? inputs.grossMargin;
   if (m === undefined || m === null) {
-    result.warnings.push("No margin provided; revenue value is shown gross, not as profit.");
-    return 1;
+    result.warnings.push("No margin provided; profit is unknown (revenue shown separately, never as profit).");
+    return null;
   }
   return clamp01(m);
 }
@@ -164,7 +168,7 @@ export function calcWebConversion(
   const additionalCustomers = visitors * clamp01(conv) * lift * clamp01(inputs.closeRate ?? 1);
   const margin = effectiveMargin(inputs, r);
   r.grossMonthly = round2(additionalCustomers * aov);
-  r.profitMonthly = round2(additionalCustomers * aov * margin);
+  r.profitMonthly = margin === null ? 0 : round2(additionalCustomers * aov * margin);
   // Additional demand only converts into profit while capacity remains.
   const capped = applyCapacityCap(inputs, additionalCustomers, r);
   r.netMonthly = round2(capped * aov);
@@ -210,7 +214,7 @@ export function calcMissedEnquiries(
   const won = recovered * close;
   const margin = effectiveMargin(inputs, r);
   r.grossMonthly = round2(won * value);
-  r.profitMonthly = round2(won * value * margin);
+  r.profitMonthly = margin === null ? 0 : round2(won * value * margin);
   r.netMonthly = round2(applyCapacityCap(inputs, won, r) * value);
   r.inputs = { missed, recoveryRate: round2(baseRecovery * mult), recovered: round2(recovered), won: round2(won) };
   r.assumptions.push(`Assumes ${Math.round(baseRecovery * mult * 100)}% of missed enquiries can be recovered and ${Math.round(close * 100)}% of those close.`);
@@ -279,7 +283,7 @@ export function calcAcquisition(
   // CAC savings are cash when you actually spend on acquisition (or a CAC is being paid).
   r.cashMonthly = round2(saving);
   r.profitMonthly = round2(saving);
-  r.netMonthly = round2(value ? applyCapacityCap(inputs, customers * relativeCacReduction, r) * value * margin : saving);
+  r.netMonthly = round2(value && margin !== null ? applyCapacityCap(inputs, customers * relativeCacReduction, r) * value * margin : saving);
   r.grossMonthly = round2(Math.max(r.netMonthly, saving));
   r.inputs = { spend, cac, customers, relativeCacReduction: round2(relativeCacReduction) };
   r.assumptions.push(`Assumes ${Math.round(relativeCacReduction * 100)}% relative CAC improvement from better targeting and follow-up.`);
@@ -308,7 +312,7 @@ export function calcLeadGeneration(
   const deals = meetings * close * mult;
   const margin = effectiveMargin(inputs, r);
   r.grossMonthly = round2(deals * deal);
-  r.profitMonthly = round2(deals * deal * margin);
+  r.profitMonthly = margin === null ? 0 : round2(deals * deal * margin);
   r.netMonthly = round2(applyCapacityCap(inputs, deals, r) * deal);
   r.inputs = { meetings, closeRate: close, deals: round2(deals) };
   r.assumptions.push("Only counts meetings you can actually deliver with current sales capacity.");
@@ -386,7 +390,7 @@ export function buildScenario(
   const implementationCost = inputs.implementationCost ?? 0;
   const recurring = inputs.recurringCostMonthly ?? 0;
   const capacityAsProfit = assumptions.countCapacityAsProfit || isOverCapacity(inputs);
-  const profitMonthly = round2(tots.profitMonthly + (capacityAsProfit ? 0 : 0));
+  const profitMonthly = round2(tots.profitMonthly);
   const netProfitFirstYear = round2(profitMonthly * assumptions.horizonMonths - implementationCost - recurring * assumptions.horizonMonths);
   const roiPercent = implementationCost > 0 ? round2((netProfitFirstYear / implementationCost) * 100) : null;
   const monthlyNet = profitMonthly - recurring;

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireOperator } from "@/lib/auth";
 import { getRepo } from "@/lib/server";
 import { generateQuestions } from "@/research/questions";
+import { resolveMapsLink } from "@/research/collectors/maps-link";
 import type { BusinessIntelligence } from "@/domain/types";
 
 export interface CreateAuditState {
@@ -26,11 +27,18 @@ function cleanUrl(raw: string | null | undefined): string | null {
 
 export async function createAuditAction(_prev: CreateAuditState, formData: FormData): Promise<CreateAuditState> {
   await requireOperator();
-  const businessName = String(formData.get("businessName") ?? "").trim();
-  if (!businessName) return { error: "A business name is required." };
+  let businessName = String(formData.get("businessName") ?? "").trim();
   const websiteUrl = cleanUrl(String(formData.get("websiteUrl") ?? ""));
   if (formData.get("websiteUrl") && !websiteUrl) return { error: "That website URL does not look valid." };
   const mapsUrl = cleanUrl(String(formData.get("mapsUrl") ?? ""));
+  let location = String(formData.get("location") ?? "").trim() || null;
+  // One link is enough: resolve a Maps link into the business identity.
+  if (!businessName && mapsUrl) {
+    const place = await resolveMapsLink(mapsUrl);
+    if (place?.name) businessName = place.name;
+    if (place?.lat !== undefined && !location) location = `${place.lat.toFixed(4)}, ${place.lng!.toFixed(4)}`;
+  }
+  if (!businessName) return { error: "A business name is required (or a Google Maps link we can resolve)." };
   const scoutCompany = String(formData.get("scoutCompany") ?? "").trim() || null;
   const repo = await getRepo();
   const audit = await repo.createAudit({
@@ -38,7 +46,7 @@ export async function createAuditAction(_prev: CreateAuditState, formData: FormD
     websiteUrl,
     mapsUrl,
     source: scoutCompany ? "scout" : "manual",
-    location: String(formData.get("location") ?? "").trim() || null,
+    location,
     country: String(formData.get("country") ?? "").trim() || null,
     language: String(formData.get("language") ?? "en"),
     currency: String(formData.get("currency") ?? "EUR"),

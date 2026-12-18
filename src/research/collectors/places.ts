@@ -26,7 +26,54 @@ const FIELDS = [
   "places.photos",
 ].join(",");
 
-export async function lookupMapsPresence(query: string, opts: { apiKey?: string; fetchImpl?: typeof fetch } = {}): Promise<PlacesOutcome> {
+/**
+ * Pick the result that actually is this business: exact/contained name match
+ * first, then address overlap with the given location. Returns null when no
+ * candidate is convincing - an unverified match is worse than a miss.
+ */
+export function selectBestPlace<T extends { displayName?: { text?: string }; formattedAddress?: string; rating?: number; userRatingCount?: number }>(
+  places: T[],
+  businessName: string,
+  location?: string,
+): T | null {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\b(bv|nv|vzw|ab|sprl|sa|gmbh|ltd|inc|llc)\b/g, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const name = norm(businessName);
+  const loc = norm(location ?? "");
+  const scored = places.map((p, i) => {
+    const pn = norm(p.displayName?.text ?? "");
+    const pa = norm(p.formattedAddress ?? "");
+    let score = 0;
+    if (pn && name) {
+      if (pn === name) score += 3;
+      else if (pn.includes(name) || name.includes(pn)) score += 2;
+      else {
+        const words = name.split(" ").filter((w) => w.length > 2);
+        if (words.length && words.every((w) => pn.includes(w))) score += 1;
+      }
+    }
+    if (loc) {
+      const locWords = loc.split(" ").filter((w) => w.length > 2);
+      if (locWords.some((w) => pa.includes(w))) score += 1;
+    }
+    // Tie-break on prominence: rating count, then API order.
+    return { p, score, reviews: p.userRatingCount ?? 0, i };
+  });
+  scored.sort((a, b) => b.score - a.score || b.reviews - a.reviews || a.i - b.i);
+  const best = scored[0];
+  return best && best.score >= 2 ? best.p : null;
+}
+
+export async function lookupMapsPresence(
+  query: string,
+  opts: { apiKey?: string; fetchImpl?: typeof fetch; businessName?: string; location?: string } = {},
+): Promise<PlacesOutcome> {
   const apiKey = opts.apiKey ?? process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey) return { status: "unavailable", reason: "GOOGLE_PLACES_API_KEY not configured" };
   const doFetch = opts.fetchImpl ?? fetch;
@@ -38,7 +85,7 @@ export async function lookupMapsPresence(query: string, opts: { apiKey?: string;
         "X-Goog-Api-Key": apiKey,
         "X-Goog-FieldMask": FIELDS,
       },
-      body: JSON.stringify({ textQuery: query, maxResultCount: 1 }),
+      body: JSON.stringify({ textQuery: query, maxResultCount: 5 }),
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
@@ -59,8 +106,8 @@ export async function lookupMapsPresence(query: string, opts: { apiKey?: string;
         photos?: unknown[];
       }[];
     };
-    const p = data.places?.[0];
-    if (!p) return { status: "done", maps: { found: false } };
+    const p = selectBestPlace(data.places ?? [], opts.businessName ?? query.split(" ").slice(0, 4).join(" "), opts.location);
+    if (!p) return { status: "done", maps: { found: false }, reason: "no confident identity match" };
     return {
       status: "done",
       maps: {

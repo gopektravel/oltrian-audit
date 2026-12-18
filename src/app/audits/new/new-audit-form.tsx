@@ -43,7 +43,7 @@ export function NewAuditForm({
         )}
         <label className="block">
           <span className={label}>Business name *</span>
-          <input name="businessName" required autoFocus defaultValue={prefill?.businessName} placeholder="Acme Plumbing" className={field} />
+          <input name="businessName" autoFocus defaultValue={prefill?.businessName} placeholder="Acme Plumbing (or leave empty with a Maps link)" className={field} />
         </label>
         <label className="block">
           <span className={label}>Website</span>

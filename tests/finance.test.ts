@@ -87,6 +87,9 @@ describe("web conversion", () => {
   it("warns without margin", () => {
     const r = calcWebConversion(inputs({ monthlyVisitors: 1000, currentConversionRate: 0.02, averageTransactionValue: 100 }));
     expect(r.warnings.join(" ")).toMatch(/margin/i);
+    // Unknown margin must never turn revenue into profit.
+    expect(r.grossMonthly).toBeGreaterThan(0);
+    expect(r.profitMonthly).toBe(0);
   });
 
   it("warns when capacity is limited", () => {

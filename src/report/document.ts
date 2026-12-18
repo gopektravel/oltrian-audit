@@ -134,7 +134,9 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
   const opportunities: ReportOpportunity[] = allOpps
     .filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)))
     .map((o) => {
-      const fin = baseline?.opportunities.find((f) => f.title === o.title || f.id === o.id || f.id.startsWith(o.specialist));
+      const fin =
+        baseline?.opportunities.find((f) => f.id === o.id) ??
+        baseline?.opportunities.find((f) => f.specialist === o.specialist && f.title === o.title);
       return {
         id: o.id,
         specialist: o.specialist,

@@ -82,3 +82,25 @@ operator credential; shared reports via opaque high-entropy tokens stored hashed
 - Reason: single operator, no customer accounts. Shared report tokens are random 32-byte
   base64url, stored as SHA-256 hash, revocable and expirable. No PII in tokens.
 - Cost if wrong: auth is one middleware + one table.
+
+## Phase 0 correctness fixes (2026-12-18)
+
+Confirmed defects from the source review, all fixed with regression tests:
+
+- **Unknown margin (effectiveMargin returned 1)**: profit is now unknown (0) and revenue stays separate;
+  gross revenue can never be presented as profit.
+- **Places identity**: `selectBestPlace` verifies name/address across up to 5 results instead of taking
+  the first; no convincing match means "not found", never a merged unrelated business.
+- **Website stored as maps_url**: the pipeline now fills `website_url` from Places when missing.
+- **Ordering**: Places research runs before the website crawl so a discovered website is used.
+- **Crawl budget**: default 16 pages (was 8), still bounded by `RESEARCH_MAX_PAGES`.
+- **Autonomous answers**: the preliminary audit completes without answers; open essential questions
+  become report uncertainties. `AWAIT_ANSWERS=strict` restores the old pause.
+- **Report attribution**: opportunity financials match by exact id, then specialist+title; no prefix matching.
+- **Simulator**: recomputes per-opportunity values at the chosen adoption instead of scaling one total.
+- **Single-link input**: a Google Maps link alone is enough - it resolves to business name + coordinates
+  (`src/research/collectors/maps-link.ts`, safeFetch-bounded). Business name is optional with a Maps link.
+- **Dead capacity code** removed from buildScenario.
+
+Known gap (documented, not corrupted): answers change financial inputs, but the shared report only
+reflects them after the next pipeline run; the audit page offers Re-run analysis for that.
