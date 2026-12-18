@@ -286,7 +286,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
           <section id="messaging" className="scroll-mt-20">
             <SectionHead n={7} title="Proposed messaging" sub="Before and after for the actual wording on your site. These are proposals, not changes we made." />
             <div className="mt-4 space-y-3">
-              {report.messaging.rewrites.map((r, i) => (
+              {report.messaging.rewrites.filter((r) => r.proposed.trim().length > 0).map((r, i) => (
                 <Card key={i} className="overflow-hidden">
                   <div className="border-b border-line px-5 py-2.5 font-mono text-[10px] uppercase tracking-wider text-muted">{r.where}</div>
                   <div className="grid gap-0 md:grid-cols-2">
@@ -302,6 +302,9 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
                   </div>
                 </Card>
               ))}
+              {report.messaging.clarify.length > 0 && (
+                <ul className="text-[12px] text-charcoal">{report.messaging.clarify.map((c) => <li key={c}>· {c}</li>)}</ul>
+              )}
               {report.messaging.unknowns.length > 0 && (
                 <ul className="text-[12px] text-muted">{report.messaging.unknowns.map((u) => <li key={u}>· {u}</li>)}</ul>
               )}

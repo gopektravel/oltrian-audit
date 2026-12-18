@@ -465,6 +465,18 @@ async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcom
           await repo.saveStagePayload(audit.id, "messaging_rewrite", rewrite as unknown as Record<string, unknown>);
         } catch (e) {
           ctx.log(`messaging rewrite failed: ${(e as Error).message}`);
+          // Degrade honestly: turn the deterministic analysis into one concrete
+          // proposal so the report still delivers a before/after.
+          const ma = JSON.parse(messaging) as { checks: { key: string; question: string; score: number; evidence: string[]; issue?: string }[] };
+          const worst = ma.checks.filter((c) => c.score < 1 && c.evidence[0]).sort((a, b) => a.score - b.score)[0];
+          if (worst) {
+            await repo.saveStagePayload(audit.id, "messaging_rewrite", {
+              summary: "The AI rewrite pass failed; this entry records only what was measured.",
+              rewrites: [],
+              clarify: [`${worst.question} Current wording: "${worst.evidence[0].slice(0, 160)}". ${worst.issue ?? ""}`.trim()],
+              unknowns: ["No AI-generated rewrite for this audit."],
+            });
+          }
         }
       }
       await repo.saveAssessment(audit.id, assessment);

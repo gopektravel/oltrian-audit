@@ -68,7 +68,9 @@ export async function runMessagingAnalysis(
       stage: "messaging",
       temperature: 0.3,
     },
-    { schema: messagingRewriteSchema, maxAttempts: 2 },
+    // The free chain occasionally returns an off-schema payload; one extra
+    // attempt with the validation error fed back is cheap insurance.
+    { schema: messagingRewriteSchema, maxAttempts: 3 },
   );
   return { rewrite: data, usage };
 }
