@@ -21,3 +21,6 @@ outputs/
 .env*
 continuation-arm.json
 docs/INTERNAL-STATUS-NOT-FOR-PUBLICATION.md
+
+# Lighthouse writes its CPU-throttling helper here at runtime
+lh-cpu.tmp.mjs
