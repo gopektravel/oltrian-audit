@@ -28,6 +28,17 @@ export interface AuditComparison {
 
 const num = (n: number | undefined) => (n === undefined || !Number.isFinite(n) ? undefined : n);
 
+/**
+ * Were financial figures actually computed? When no opportunity carries any
+ * input, the engine could not measure anything and its zeros are placeholders,
+ * not results - comparing them would invent a "regression".
+ */
+function hasFinancialInputs(r: CustomerReport): boolean {
+  const scenario = r.finance?.scenarios?.find((s) => s.profile === "base") ?? r.finance?.scenarios?.[0];
+  if (scenario) return scenario.opportunities.some((o) => Object.keys(o.inputs ?? {}).length > 0);
+  return (r.headline?.profitMonthly ?? 0) !== 0 || (r.headline?.hoursMonthly ?? 0) !== 0;
+}
+
 /** Compare a previous and current audit report. */
 export function compareReports(previous: CustomerReport, current: CustomerReport): AuditComparison {
   const rows: CompareRow[] = [];
@@ -39,8 +50,11 @@ export function compareReports(previous: CustomerReport, current: CustomerReport
     const improved = y === x ? false : higherIsBetter ? y > x : y < x;
     rows.push({ metric, before: fmt(x), after: fmt(y), direction, improved });
   };
-  add("Monthly profit opportunity", previous.headline?.profitMonthly, current.headline?.profitMonthly, true);
-  add("Hours recoverable / month", previous.headline?.hoursMonthly, current.headline?.hoursMonthly, true);
+  // Money and hours only when BOTH audits had financial inputs - otherwise the
+  // zero would be a placeholder, and showing it as a drop would be false.
+  const fin = hasFinancialInputs(previous) && hasFinancialInputs(current);
+  add("Monthly profit opportunity", fin ? previous.headline?.profitMonthly : undefined, fin ? current.headline?.profitMonthly : undefined, true);
+  add("Hours recoverable / month", fin ? previous.headline?.hoursMonthly : undefined, fin ? current.headline?.hoursMonthly : undefined, true);
   add("Digital readiness", previous.headline?.readinessScore, current.headline?.readinessScore, true);
   add("Lighthouse performance", previous.website?.performance?.score, current.website?.performance?.score, true);
   add("LCP (ms, lower is better)", previous.website?.performance?.lcpMs, current.website?.performance?.lcpMs, false);

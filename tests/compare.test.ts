@@ -11,6 +11,7 @@ const report = (over: Partial<CustomerReport> = {}): CustomerReport =>
     headline: { profitMonthly: 1000, hoursMonthly: 20, opportunityCount: 5, readinessScore: 50 },
     website: { url: "https://x.be", reachable: true, pagesCrawled: 8, technologies: [], analytics: [], performance: { score: 60, lcpMs: 3000 } } as never,
     specialists: { web: { summary: "", score: 60, strengths: [], weaknesses: [], actions: [], unknowns: [] } },
+    finance: { currency: "EUR", scenarios: [{ profile: "base", adoption: 0.7, horizonMonths: 12, opportunities: [{ id: "o1", inputs: { visitors: 100 } }], totals: {} }], assumptions: [], limitations: [] },
     ...over,
   }) as unknown as CustomerReport;
 
@@ -57,5 +58,21 @@ describe("selecting the previous report", () => {
       { id: "now", created_at: "2026-12-18T00:00:00Z" },
     ];
     expect(await selectPreviousReport(repo(["later", "now"]), current, priors)).toBeNull();
+  });
+});
+
+describe("unmeasured numbers are never regressions", () => {
+  it("omits money and hours when the later audit had no financial inputs", () => {
+    const measured = report();
+    const noInputs = report({
+      generatedAt: "2026-12-18T00:00:00Z",
+      headline: { profitMonthly: 0, hoursMonthly: 0, opportunityCount: 5, readinessScore: 54 },
+      finance: { currency: "EUR", scenarios: [{ profile: "base", adoption: 0.7, horizonMonths: 12, opportunities: [{ id: "o1", inputs: {} }], totals: {} }], assumptions: [], limitations: [] } as never,
+    });
+    const cmp = compareReports(measured, noInputs);
+    expect(cmp.rows.find((r) => r.metric === "Monthly profit opportunity")).toBeUndefined();
+    expect(cmp.rows.find((r) => r.metric === "Hours recoverable / month")).toBeUndefined();
+    // Non-financial metrics still compare normally.
+    expect(cmp.rows.find((r) => r.metric === "Pages crawled")).toBeDefined();
   });
 });
