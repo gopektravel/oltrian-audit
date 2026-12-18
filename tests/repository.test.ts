@@ -129,3 +129,16 @@ describe("audit repository", () => {
     expect(u[0].input_tokens).toBe(150);
   });
 });
+
+describe("re-audit lineage", () => {
+  it("stores previous_audit_id and lists prior audits of the same business", async () => {
+    const first = await repo.createAudit({ businessName: "History Bakery", websiteUrl: "https://history-bakery.example" });
+    const second = await repo.createAudit({ businessName: "History Bakery", websiteUrl: "https://history-bakery.example", previousAuditId: first.id });
+    expect(second.previous_audit_id).toBe(first.id);
+    const priors = await repo.priorAudits(second);
+    expect(priors.map((p) => p.id)).toEqual([first.id]);
+    await repo.createAudit({ businessName: "Unrelated Shop", websiteUrl: "https://unrelated.example" });
+    const still = await repo.priorAudits(second);
+    expect(still.map((p) => p.id)).toEqual([first.id]);
+  });
+});
