@@ -158,6 +158,10 @@ export interface CompetitorSummary {
   strengths: string[];
   gaps: string[];
   confidence: Confidence;
+  /** The competitor's own OSM category and distance - used to judge comparability. */
+  category?: string;
+  distanceKm?: number;
+  brand?: string;
 }
 
 /** One competitor measured with the same collectors as the prospect. */

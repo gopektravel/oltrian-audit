@@ -148,6 +148,9 @@ export function competitorsFromPlaces(places: GeoPlace[], businessName: string, 
       gaps: p.website ? [] : ["no website listed"],
       // OSM is community data: the listing is a lead, not a verified identity.
       confidence: "inferred",
+      category: p.category,
+      distanceKm: p.distanceMeters !== undefined ? Math.round(p.distanceMeters / 100) / 10 : undefined,
+      brand: p.brand,
     }));
 }
 

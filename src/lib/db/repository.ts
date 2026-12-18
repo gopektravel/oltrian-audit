@@ -39,6 +39,8 @@ export interface AuditRecord {
   updated_at: string;
   version: number;
   metadata: Record<string, unknown>;
+  /** Earlier audit of the same business (re-audit lineage). */
+  previous_audit_id?: string | null;
 }
 
 export interface AuditListRow extends AuditRecord {
@@ -58,6 +60,7 @@ export interface NewAudit {
   language?: string;
   currency?: string;
   industry?: string | null;
+  previousAuditId?: string | null;
   businessModel?: string | null;
   metadata?: Record<string, unknown>;
 }
@@ -146,8 +149,8 @@ export class AuditRepository {
 
   async createAudit(input: NewAudit): Promise<AuditRecord> {
     const row = await this.db.one<AuditRecord>(
-      `insert into audits (business_name, website_url, maps_url, source, scout_prospect_id, location, country, language, currency, industry, business_model, metadata)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+      `insert into audits (business_name, website_url, maps_url, source, scout_prospect_id, location, country, language, currency, industry, business_model, metadata, previous_audit_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,
       [
         input.businessName,
         input.websiteUrl ?? null,
@@ -161,11 +164,20 @@ export class AuditRepository {
         input.industry ?? null,
         input.businessModel ?? null,
         JSON.stringify(input.metadata ?? {}),
+        input.previousAuditId ?? null,
       ],
     );
     if (!row) throw new Error("failed to create audit");
     await this.logActivity(row.id, "operator", "audit.created", { businessName: input.businessName });
     return row;
+  }
+
+  /** Earlier audits of the same business (by website, else exact name), newest first. */
+  async priorAudits(audit: Pick<AuditRecord, "id" | "business_name" | "website_url">): Promise<AuditRecord[]> {
+    const rows = audit.website_url
+      ? await this.db.many<AuditRecord>("select * from audits where id <> $1 and website_url = $2 order by created_at desc limit 6", [audit.id, audit.website_url])
+      : await this.db.many<AuditRecord>("select * from audits where id <> $1 and lower(business_name) = lower($2) order by created_at desc limit 6", [audit.id, audit.business_name]);
+    return rows;
   }
 
   async getAudit(id: string): Promise<AuditRecord | null> {

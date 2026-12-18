@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { Button } from "@/components/ui/kit";
-import { cancelResearchAction, forceAnalysisAction, startResearchAction } from "../actions";
+import { cancelResearchAction, forceAnalysisAction, reauditAction, startResearchAction } from "../actions";
 
 export function AuditControls({
   auditId,
@@ -36,6 +36,11 @@ export function AuditControls({
       {running && (
         <Button size="sm" variant="danger" disabled={pending} onClick={() => run(() => cancelResearchAction(auditId))}>
           Cancel
+        </Button>
+      )}
+      {!running && status !== "draft" && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => reauditAction(auditId))} title="New audit of the same business, linked for history comparison">
+          Re-audit
         </Button>
       )}
     </div>

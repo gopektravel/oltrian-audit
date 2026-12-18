@@ -7,6 +7,7 @@ import { toCustomerReport } from "@/report/customer";
 import type { ReportDocument } from "@/report/document";
 import { CustomerReportView } from "@/components/report/report-view";
 import { GuidedPresentation } from "@/components/report/guided-presentation";
+import { AuditHistory } from "@/components/report/audit-history";
 
 export const metadata: Metadata = { title: "Presentation", robots: { index: false, follow: false } };
 
@@ -23,6 +24,39 @@ export default async function PresentationPage({ params, searchParams }: { param
   const report = await repo.getReport(id);
   if (!report) notFound();
   const customer = toCustomerReport(report.document as unknown as ReportDocument);
+  if (mode === "history") {
+    // Compare against the most recent EARLIER audit of the same business.
+    const audit = await repo.getAudit(id);
+    const priors = audit ? await repo.priorAudits(audit) : [];
+    const earlier = priors.find((p) => p.created_at < (audit?.created_at ?? ""));
+    const prevReport = earlier ? await repo.getReport(earlier.id) : null;
+    return (
+      <main className="min-h-screen bg-ivory px-4 py-8 md:px-8">
+        <div className="mx-auto mb-6 flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <Link href={`/audits/${id}`} className="eyebrow hover:text-forest">← Audit workspace</Link>
+          <div className="seg" role="tablist" aria-label="View">
+            <Link href={`/present/${id}?mode=guided`}>Guided</Link>
+            <Link href={`/present/${id}`}>Full report</Link>
+            <Link href={`/present/${id}?mode=history`} data-active="true">History</Link>
+          </div>
+        </div>
+        <div className="mx-auto max-w-5xl">
+          {prevReport ? (
+            <AuditHistory
+              previous={toCustomerReport(prevReport.document as unknown as ReportDocument)}
+              current={customer}
+              previousId={earlier!.id}
+              currentId={id}
+            />
+          ) : (
+            <p className="rounded-[var(--radius-card)] border border-line bg-paper p-8 text-center text-sm text-muted">
+              No earlier audit of this business yet - run a re-audit first and the comparison appears here.
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
   if (mode === "guided") {
     return (
       <main className="min-h-screen bg-ivory px-4 py-8 md:px-8">

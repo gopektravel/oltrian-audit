@@ -68,6 +68,30 @@ export async function startResearchAction(auditId: string): Promise<void> {
   revalidatePath(`/audits/${auditId}`);
 }
 
+/** Re-audit: a new audit of the same business, linked to this one for history comparison. */
+export async function reauditAction(auditId: string): Promise<void> {
+  await requireOperator();
+  const repo = await getRepo();
+  const prev = await repo.getAudit(auditId);
+  if (!prev) return;
+  const next = await repo.createAudit({
+    businessName: prev.business_name,
+    websiteUrl: prev.website_url,
+    mapsUrl: prev.maps_url,
+    source: "reaudit",
+    scoutProspectId: prev.scout_prospect_id,
+    location: prev.location,
+    country: prev.country,
+    language: prev.language,
+    currency: prev.currency,
+    industry: prev.industry,
+    previousAuditId: prev.id,
+  });
+  await repo.enqueueJob(next.id);
+  revalidatePath("/audits");
+  redirect(`/audits/${next.id}`);
+}
+
 export async function cancelResearchAction(auditId: string): Promise<void> {
   await requireOperator();
   const repo = await getRepo();
