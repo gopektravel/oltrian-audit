@@ -42,7 +42,7 @@ place for other apps). AUDIT adds ~22 tables and negligible storage per audit
 `npx tsx scripts/evaluate-reports.ts` scores every stored report on a fixed rubric
 (evidence breadth/depth, honesty, specificity, section completeness, presentation).
 
-Baseline over 10 reports: **average 0.77**. Newest full audit (Oltrian, all research
+Baseline (12 reports, re-measured 2026-12-18 after the research/presentation work): **average 0.80**. Newest full audit (Oltrian, all research
 sources active): 0.96 with no missing sections. Weakest areas: older reports lack the
 market/social/AI-visibility sections and carry thin evidence (2-3 collectors), so
 research coverage - not recommendation quality - is the current bottleneck
