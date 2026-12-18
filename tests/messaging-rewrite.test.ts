@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runMessagingAnalysis } from "../src/ai/messaging";
+import { normaliseWhere, runMessagingAnalysis } from "../src/ai/messaging";
 import { analyzeMessaging } from "../src/research/messaging";
 import type { AiProvider, AiRequest, AiResponse } from "../src/ai/provider";
 
@@ -30,5 +30,22 @@ describe("messaging rewrite pass", () => {
   it("rejects an empty rewrite list (the deliverable cannot be empty)", async () => {
     const provider = new FixedProvider({ summary: "Nothing to say.", rewrites: [], clarify: [], unknowns: [] });
     await expect(runMessagingAnalysis(provider, { businessName: "Acme", language: "en", analysis, pageText: "x" })).rejects.toThrow();
+  });
+});
+
+describe("where normalisation", () => {
+  it("maps the model's natural labels to canonical ones instead of rejecting them", () => {
+    expect(normaliseWhere("Hero")).toBe("homepage hero");
+    expect(normaliseWhere("Homepage Hero")).toBe("homepage hero");
+    expect(normaliseWhere("CTA")).toBe("call to action");
+    expect(normaliseWhere("Contact")).toBe("contact form");
+    expect(normaliseWhere("Services")).toBe("service page");
+    expect(normaliseWhere("H1 headline")).toBe("headline");
+    expect(normaliseWhere("something odd")).toBe("other");
+  });
+  it("accepts a rewrite whose where label is not canonical", async () => {
+    const provider = new FixedProvider({ summary: "s", rewrites: [{ where: "Hero", current: "c", proposed: "p", why: "w" }], clarify: [], unknowns: [] });
+    const { rewrite } = await runMessagingAnalysis(provider, { businessName: "Acme", language: "en", analysis, pageText: "x" });
+    expect(rewrite.rewrites[0].where).toBe("homepage hero");
   });
 });

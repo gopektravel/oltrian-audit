@@ -16,7 +16,9 @@ export const messagingRewriteSchema = z.object({
   rewrites: z
     .array(
       z.object({
-        where: z.enum(["homepage hero", "headline", "service page", "call to action", "contact form", "other"]),
+        // Tolerant: models often answer "Hero", "CTA" or "Homepage Hero".
+        // Normalise to the canonical label instead of rejecting the whole answer.
+        where: z.string().transform(normaliseWhere),
         current: z.string(),
         proposed: z.string(),
         why: z.string(),
@@ -28,6 +30,17 @@ export const messagingRewriteSchema = z.object({
 });
 
 export type MessagingRewrite = z.infer<typeof messagingRewriteSchema>;
+
+/** Map free-form location labels to one canonical label (case/synonym tolerant). */
+export function normaliseWhere(raw: string): "homepage hero" | "headline" | "service page" | "call to action" | "contact form" | "other" {
+  const w = raw.toLowerCase();
+  if (/contact/.test(w)) return "contact form";
+  if (/cta|call to action|button/.test(w)) return "call to action";
+  if (/hero|homepage|home page|above the fold/.test(w)) return "homepage hero";
+  if (/service|product|offer/.test(w)) return "service page";
+  if (/headline|title|h1/.test(w)) return "headline";
+  return "other";
+}
 
 const SYSTEM = `You are a senior conversion copywriter analysing one small business's website for an audit.
 Rules:
