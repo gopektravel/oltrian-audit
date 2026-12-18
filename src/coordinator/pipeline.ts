@@ -17,12 +17,14 @@ import { researchGeo } from "../research/collectors/osm";
 import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
+import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { validateStructuredData } from "../research/extract/structured-data";
 import { buildReport } from "../report/document";
 
 export const STAGES = [
   "research_places",
   "research_website",
+  "research_journeys",
   "research_geo",
   "research_performance",
   "bi_build",
@@ -56,6 +58,7 @@ export interface StageOutcome {
 /** Human-readable progress labels for the UI. */
 export const STAGE_LABELS: Record<Stage, string> = {
   research_website: "Researching the website",
+  research_journeys: "Testing customer journeys",
   research_places: "Checking local presence",
   research_geo: "Mapping the local market",
   research_performance: "Measuring performance (Lighthouse)",
@@ -121,6 +124,27 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
   ];
   await repo.addEvidence(audit.id, ev);
   return { status: "done", stats: { pages: crawl.pages.length, reachable: crawl.reachable, errors: crawl.errors.length, structuredData: sd.score } };
+}
+
+async function stageResearchJourneys(ctx: PipelineContext): Promise<StageOutcome> {
+  const { audit, repo } = ctx;
+  if (process.env.RESEARCH_JOURNEYS === "false") return { status: "skipped", stats: { reason: "disabled by RESEARCH_JOURNEYS" } };
+  const fresh = (await repo.getAudit(audit.id)) ?? audit;
+  const websiteUrl = fresh.website_url ?? audit.website_url;
+  if (!websiteUrl) return { status: "skipped", stats: { reason: "no website" } };
+  const results = await runCustomerJourneys({ startUrl: websiteUrl, journeys: defaultJourneys(), timeoutMs: 20_000, maxSteps: 2, log: ctx.log });
+  const deadEnds = results.reduce((n, r) => n + r.deadEnds, 0);
+  const reached = results.reduce((n, r) => n + r.observations.filter((o) => o.outcome === "reached").length, 0);
+  await repo.addEvidence(audit.id, [
+    makeEvidence({
+      collector: "journeys",
+      kind: "measurement",
+      claim: `Customer journeys (mobile): ${reached} of ${results.length} intents reachable, ${deadEnds} dead end(s)`,
+      value: { journeys: results.map((r) => ({ id: r.id, status: r.status, interactions: r.interactions, deadEnds: r.deadEnds, observations: r.observations })) },
+      sourceUrl: websiteUrl,
+    }),
+  ]);
+  return { status: "done", stats: { journeys: results.length, reached, deadEnds } };
 }
 
 async function stageResearchPlaces(ctx: PipelineContext): Promise<StageOutcome> {
@@ -469,6 +493,7 @@ async function stageFinalize(ctx: PipelineContext): Promise<StageOutcome> {
 
 const RUNNERS: Record<Stage, (ctx: PipelineContext) => Promise<StageOutcome>> = {
   research_website: stageResearchWebsite,
+  research_journeys: stageResearchJourneys,
   research_places: stageResearchPlaces,
   research_geo: stageResearchGeo,
   research_performance: stageResearchPerformance,
