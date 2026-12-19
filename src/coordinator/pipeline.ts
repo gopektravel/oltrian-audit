@@ -697,5 +697,8 @@ export async function runPipeline(ctx: PipelineContext): Promise<PipelineResult>
       throw new Error(`stage ${stage} failed: ${msg}`);
     }
   }
+  // Every stage is done (a re-claimed job skips finalize as already done), so
+  // the audit must not stay in "researching": the pipeline has completed.
+  await repo.setStatus(audit.id, "ready");
   return { completed, skipped };
 }

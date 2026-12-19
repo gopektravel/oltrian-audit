@@ -123,6 +123,21 @@ describe("coordinator pipeline (integration)", () => {
     expect(usage.length).toBeGreaterThanOrEqual(6);
   });
 
+  it("marks the audit ready when a re-run finds every stage already done", { timeout: 60_000 }, async () => {
+    // A re-claimed job whose stages are all done skips finalize, so the status
+    // must still leave "researching" when the pipeline completes.
+    const audit = await repo.createAudit({ businessName: "Rerun Co", websiteUrl: "https://oltrian.com" });
+    await repo.enqueueJob(audit.id);
+    const coord = new Coordinator({ db, ai: new ScriptedProvider(), workerId: "w-rerun", log: () => {} });
+    await coord.runOnce(1);
+    await db.query("update audits set status = 'researching' where id = $1", [audit.id]);
+    await repo.enqueueJob(audit.id);
+    const out = await coord.runOnce(1);
+    expect(out.results[0].ok, out.results[0].error).toBe(true);
+    const now = await repo.getAudit(audit.id);
+    expect(now?.status).toBe("ready");
+  });
+
   it("recovers from a stale lock", async () => {
     const audit = await repo.createAudit({ businessName: "Stale Lock Co" });
     const job = await repo.enqueueJob(audit.id);
