@@ -21,7 +21,8 @@ export const messagingRewriteSchema = z.object({
         where: z.string().transform(normaliseWhere),
         current: z.string(),
         proposed: z.string(),
-        why: z.string(),
+        // Optional in practice: a rewrite without a stated reason is still useful.
+        why: z.string().catch(""),
       }),
     )
     .min(1),

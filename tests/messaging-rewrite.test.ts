@@ -49,3 +49,11 @@ describe("where normalisation", () => {
     expect(rewrite.rewrites[0].where).toBe("homepage hero");
   });
 });
+
+describe("tolerant rewrite fields", () => {
+  it("accepts a rewrite without a why (the reason defaults to empty)", async () => {
+    const provider = new FixedProvider({ summary: "s", rewrites: [{ where: "Hero", current: "c", proposed: "p" }], clarify: [], unknowns: [] });
+    const { rewrite } = await runMessagingAnalysis(provider, { businessName: "Acme", language: "en", analysis, pageText: "x" });
+    expect(rewrite.rewrites[0]).toMatchObject({ where: "homepage hero", why: "" });
+  });
+});
