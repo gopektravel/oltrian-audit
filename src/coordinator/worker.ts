@@ -157,6 +157,11 @@ export class Coordinator {
   stop(): void {
     this.stopping = true;
   }
+
+  /** Number of jobs still executing in this process. */
+  get activeJobs(): number {
+    return this.running;
+  }
 }
 
 // ---------------------------------------------------------------- CLI entry
