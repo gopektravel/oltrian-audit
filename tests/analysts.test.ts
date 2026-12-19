@@ -3,6 +3,7 @@ import {
   assessmentSchema,
   dossierForPrompt,
   reviewAllowsSharing,
+  runSpecialist,
   reviewSchema,
   SPECIALIST_SPECS,
   specialistSystemPrompt,
@@ -41,6 +42,24 @@ describe("specialist prompts", () => {
     const s = dossierForPrompt(bi);
     expect(s).toContain("Acme Plumbing");
     expect(s.length).toBeLessThan(70_000);
+  });
+
+  it("adds a compact instruction only on a compact retry", async () => {
+    const seen: string[] = [];
+    const provider = {
+      name: "scripted",
+      complete: async (req: { messages: { role: string; content: string }[] }) => {
+        seen.push(req.messages.map((m) => m.content).join("\n"));
+        return {
+          text: JSON.stringify({ summary: "ok", strengths: [], weaknesses: [], opportunities: [], findings: [], recommendedActions: [], unknowns: [] }),
+          usage: { provider: "scripted", model: "fake", inputTokens: 1, outputTokens: 1, cost: 0, durationMs: 1 },
+        };
+      },
+    };
+    await runSpecialist(provider as never, bi, "spark", { compact: true });
+    expect(seen.at(-1)).toContain("COMPACT RETRY");
+    await runSpecialist(provider as never, bi, "spark");
+    expect(seen.at(-1)).not.toContain("COMPACT RETRY");
   });
 });
 

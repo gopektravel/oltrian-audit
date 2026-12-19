@@ -485,6 +485,19 @@ async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcom
       done.push(sp);
     } catch (e) {
       ctx.log(`specialist ${sp} failed: ${(e as Error).message}`);
+      // One compact retry: the usual cause is an over-long or truncated payload,
+      // and a shorter answer usually completes.
+      try {
+        const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, compact: true });
+        await repo.saveAssessment(audit.id, assessment);
+        await repo.recordUsage(audit.id, { stage: `${sp}-compact`, ...usageFields(usage) });
+        await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
+        done.push(sp);
+        ctx.log(`specialist ${sp} recovered on the compact retry`);
+        continue;
+      } catch (e2) {
+        ctx.log(`specialist ${sp} compact retry failed: ${(e2 as Error).message}`);
+      }
       await repo.saveAssessment(audit.id, {
         specialist: sp,
         status: "failed",
@@ -584,7 +597,9 @@ async function stageReport(ctx: PipelineContext): Promise<StageOutcome> {
     language: audit.language,
     currency: audit.currency,
     bi,
-    assessments: assessments.filter((a) => a.status === "complete") as SpecialistAssessment[],
+    // A specialist that could not be assessed is shown explicitly (summary and
+    // unknowns say so) rather than silently dropped from the report.
+    assessments: assessments as SpecialistAssessment[],
     findings,
     synthesis,
     review,
