@@ -65,6 +65,17 @@ export function evaluateReport(auditId: string, businessName: string, d: ReportD
   }
   const honestyScore = Math.max(0, 1 - problems.length * 0.34);
 
+  // Grounding: a summary that names a Google listing, review rating or star
+  // count while the audit collected no Maps presence and no reviews is an
+  // unsupported assertion - the exact failure the adversarial review caught
+  // on a real report that otherwise scored well.
+  const hasMaps = Boolean(d.market?.maps?.found);
+  const hasReviews = Boolean(d.market?.reviews?.length);
+  const summaries = Object.values(d.specialists ?? {}).filter(Boolean).map((s) => s.summary ?? "").join(" ");
+  const ungrounded = !hasMaps && /google (listing|business profile|maps)|review (rating|count)|star rating|\d+(\.\d+)? stars/i.test(summaries);
+  if (ungrounded) problems.push("asserts Google listing or review metrics that were never collected");
+  const groundingScore = ungrounded ? 0.5 : 1;
+
   const recs = [...Object.values(d.specialists ?? {}).filter(Boolean).flatMap((s) => s.actions ?? []), ...(d.opportunities ?? []).map((o) => o.title)];
   const generic = recs.filter((r) => GENERIC.some((g) => g.test(r))).length;
   const specificityScore = recs.length ? 1 - generic / recs.length : 0;
@@ -76,7 +87,7 @@ export function evaluateReport(auditId: string, businessName: string, d: ReportD
   const specialistScores = SPECIALISTS.filter(id => completedAssessment(d.specialists?.[id]) && Number.isFinite(d.specialists[id].score)).length;
   const presentationScore = (d.headline ? 0.4 : 0) + (specialistScores / 5) * 0.4 + ((d.roadmap?.length ?? 0) > 0 ? 0.2 : 0);
 
-  const overall = evidenceScore * 0.25 + honestyScore * 0.25 + specificityScore * 0.2 + completenessScore * 0.2 + presentationScore * 0.1;
+  const overall = evidenceScore * 0.25 + honestyScore * 0.2 + groundingScore * 0.05 + specificityScore * 0.2 + completenessScore * 0.2 + presentationScore * 0.1;
   return {
     auditId,
     businessName,
