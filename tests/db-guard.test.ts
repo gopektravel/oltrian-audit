@@ -146,11 +146,12 @@ describe.skipIf(process.platform !== "linux")("script DB guard", () => {
     expect(blockingDevServerPids(envWith({ AUDIT_PGLITE_DIR: shared }), serverCwd)).toEqual([pid]);
   });
 
-  it("degrades gracefully when /proc is unavailable", async () => {
-    // Simulate a platform/container without /proc: the scanner must return
-    // nobody instead of throwing, so scripts still work outside Linux.
-    const { readdirSync } = await import("node:fs");
-    expect(() => readdirSync("/proc/does-not-exist-audit-guard")).toThrow();
-    expect(Array.isArray(devServerDirs())).toBe(true);
+  it("degrades gracefully when /proc is unavailable", () => {
+    // Simulate a platform/container without /proc by pointing the scanner
+    // at a directory that does not exist: it must return nobody instead of
+    // throwing, so scripts still work outside Linux.
+    const missing = path.join(tempDir(), "no-proc-here");
+    expect(devServerDirs(missing)).toEqual([]);
+    expect(blockingDevServerPids(envWith({ AUDIT_PGLITE_DIR: "data/pglite" }), tempDir(), missing)).toEqual([]);
   });
 });

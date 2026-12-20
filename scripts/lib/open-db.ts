@@ -35,28 +35,32 @@ function parseEnviron(raw: string): NodeJS.ProcessEnv {
   return env;
 }
 
-/** Linux dev server processes and the on-disk PGlite directory each holds. */
-export function devServerDirs(): { pid: number; dir: string }[] {
+/**
+ * Linux dev server (or coordinator) processes and the on-disk PGlite
+ * directory each holds. `procRoot` is injectable so the unavailable-/proc
+ * path is testable; production always uses /proc.
+ */
+export function devServerDirs(procRoot = "/proc"): { pid: number; dir: string }[] {
   const servers: { pid: number; dir: string }[] = [];
   // /proc is Linux-only: on macOS/Windows or in a container without a
   // readable /proc the guard simply cannot detect anyone, so it must not
   // throw and block every script. Treat detection as best-effort there.
   let entries: string[];
   try {
-    entries = readdirSync("/proc");
+    entries = readdirSync(procRoot);
   } catch {
     return servers;
   }
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
     try {
-      const cmd = readFileSync(`/proc/${entry}/cmdline`, "utf8").replace(/\0/g, " ");
+      const cmd = readFileSync(`${procRoot}/${entry}/cmdline`, "utf8").replace(/\0/g, " ");
       const isDevServer = /next dev/.test(cmd) && /node/.test(cmd);
       // The standalone coordinator holds the same on-disk PGlite dir.
       const isCoordinator = /src\/coordinator\/index\.ts/.test(cmd);
       if ((!isDevServer && !isCoordinator) || !/node/.test(cmd)) continue;
-      const cwd = readlinkSync(`/proc/${entry}/cwd`);
-      const env = parseEnviron(readFileSync(`/proc/${entry}/environ`, "utf8"));
+      const cwd = readlinkSync(`${procRoot}/${entry}/cwd`);
+      const env = parseEnviron(readFileSync(`${procRoot}/${entry}/environ`, "utf8"));
       const dir = pgliteDirFor(env, cwd);
       if (dir) servers.push({ pid: Number(entry), dir });
     } catch {
@@ -70,10 +74,11 @@ export function devServerDirs(): { pid: number; dir: string }[] {
 export function blockingDevServerPids(
   env: NodeJS.ProcessEnv = process.env,
   cwd: string = process.cwd(),
+  procRoot = "/proc",
 ): number[] {
   const target = pgliteDirFor(env, cwd);
   if (!target) return [];
-  return devServerDirs()
+  return devServerDirs(procRoot)
     .filter((s) => s.dir === target)
     .map((s) => s.pid);
 }
