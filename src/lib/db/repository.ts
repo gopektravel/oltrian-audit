@@ -323,11 +323,14 @@ export class AuditRepository {
         [],
       );
       if (!row) return null;
+      // Conditional claim: without SKIP LOCKED (PGlite, and any driver that
+      // cannot lock rows) two concurrent claimers would both read the same
+      // queued row. The status predicate makes exactly one update win.
       const claimed = await tx.one<JobRecord>(
-        "update audit_jobs set status = 'running', locked_by = $2, locked_at = now(), attempts = attempts + 1, updated_at = now() where id = $1 returning *",
+        "update audit_jobs set status = 'running', locked_by = $2, locked_at = now(), attempts = attempts + 1, updated_at = now() where id = $1 and status = 'queued' returning *",
         [row.id, workerId],
       );
-      return claimed;
+      return claimed ?? null;
     });
   }
 

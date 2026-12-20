@@ -142,3 +142,16 @@ describe("re-audit lineage", () => {
     expect(still.map((p) => p.id)).toEqual([first.id]);
   });
 });
+
+describe("job claiming", () => {
+  it("never hands the same job to two concurrent claimers", async () => {
+    // PGlite (and any driver without SKIP LOCKED) used to let both claimers
+    // read the same queued row, running one audit twice in parallel.
+    const audit = await repo.createAudit({ businessName: "Double Claim Co" });
+    await repo.enqueueJob(audit.id);
+    const [a, b] = await Promise.all([repo.claimJob("worker-a", 30), repo.claimJob("worker-b", 30)]);
+    const claimed = [a, b].filter((j) => j !== null);
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]!.locked_by).toMatch(/^worker-[ab]$/);
+  });
+});
