@@ -4,7 +4,7 @@ import { brand } from "@/config/brand";
 
 export function Wordmark({ compact = false, href = "/audits" }: { compact?: boolean; href?: string }) {
   return (
-    <Link href={href} className="group inline-flex items-baseline gap-2 text-forest">
+    <Link href={href} className="group inline-flex items-baseline gap-2 py-2 text-forest">
       <span className="display text-[17px] font-semibold tracking-[-0.02em]">{brand.company}</span>
       <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted group-hover:text-leaf-ink transition-colors max-[420px]:hidden">{brand.product}</span>
       {!compact && <span className="ml-1 hidden h-1.5 w-1.5 rounded-full bg-lime md:inline-block" aria-hidden />}

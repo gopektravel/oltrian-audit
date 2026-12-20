@@ -89,7 +89,7 @@ export function NewAuditForm({
             </select>
           </label>
           <label className="flex items-center gap-3 self-end rounded-lg border border-line bg-ivory/50 px-3 py-2.5">
-            <input type="checkbox" name="startResearch" defaultChecked className="h-4 w-4 accent-[#153d2e]" />
+            <input type="checkbox" name="startResearch" defaultChecked className="h-5 w-5 accent-[#153d2e]" />
             <span className="text-sm text-charcoal">
               Start research now <span className="text-muted">(coordinator must be running)</span>
             </span>

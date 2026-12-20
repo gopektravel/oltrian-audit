@@ -32,7 +32,7 @@ export default async function NewAuditPage({ searchParams }: { searchParams: Pro
     <AppShell active="/audits" nav={[{ href: "/audits", label: "Audits" }]}>
       <div className="mx-auto max-w-2xl">
         <div className="eyebrow mb-2">
-          <Link href="/audits" className="hover:text-forest">
+          <Link href="/audits" className="inline-block py-2 hover:text-forest">
             ← All audits
           </Link>
         </div>

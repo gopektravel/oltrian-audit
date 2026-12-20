@@ -24,7 +24,7 @@ export default async function AuditLayout({
   return (
     <AppShell active="/audits" nav={[{ href: "/audits", label: "Audits" }]}>
       <div className="mb-6">
-        <Link href="/audits" className="eyebrow hover:text-forest">
+        <Link href="/audits" className="eyebrow inline-block py-1 hover:text-forest">
           ← All audits
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
