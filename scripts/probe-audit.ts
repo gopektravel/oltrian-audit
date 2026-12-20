@@ -1,7 +1,7 @@
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 import { AuditRepository } from "../src/lib/db/repository";
 async function main() {
-  const db = await openDb();
+  const db = await openDbForScript();
   const repo = new AuditRepository(db);
   const audits = await db.many<{ id: string; business_name: string; status: string }>("select id, business_name, status from audits order by created_at desc limit 3");
   for (const a of audits) {

@@ -43,7 +43,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
               ["Profit potential / month", base ? formatMoney(report.headline.profitMonthly, cur) : "-"],
               ["Hours freed / month", `${Math.round(report.headline.hoursMonthly)}`],
               ["Opportunities", `${report.headline.opportunityCount}`],
-              ["Readiness score", `${report.headline.readinessScore ?? "-"}/100`],
+              ["Readiness score", report.headline.readinessScore !== undefined ? `${report.headline.readinessScore}/100` : "-"],
             ].map(([k, v]) => (
               <div key={k} className="bg-paper px-5 py-5">
                 <dt className="eyebrow">{k}</dt>
@@ -314,7 +314,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
 
         {/* 5 Specialists */}
         <section id="specialists" className="scroll-mt-20">
-          <SectionHead n={6} title="Five specialist assessments" sub="Each specialist read the same research dossier and assessed one area independently." />
+          <SectionHead n={6} title="Specialist assessments" sub="Each specialist read the same research dossier and assessed one area independently." />
           <div className="mt-4 space-y-3">
             {Object.entries(report.specialists).map(([id, s]) => {
               const meta = SPECIALIST_META[id] ?? { name: id, job: "", tone: "#5f6a61" };
@@ -326,29 +326,40 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
                     <span className="hidden text-[12px] text-muted sm:inline">{meta.job}</span>
                     <span className="ml-auto flex items-center gap-2">
                       {s.score !== undefined && <Badge tone="forest">{s.score}/100</Badge>}
+                      {s.status === "failed" && <Badge tone="amber">Not assessed</Badge>}
                       <span className="text-muted transition-transform group-open:rotate-45" aria-hidden>+</span>
                     </span>
                   </summary>
                   <div className="border-t border-line px-5 py-4">
-                    <p className="max-w-3xl text-[14px] leading-relaxed text-charcoal">{s.summary}</p>
-                    <div className="mt-4 grid gap-4 md:grid-cols-2">
-                      <div>
-                        <div className="eyebrow mb-2">Strengths</div>
-                        <ul className="space-y-1.5 text-[13px]">{s.strengths.map((x) => <li key={x} className="flex gap-2"><span className="mt-1.5 dot dot-strength" aria-hidden />{x}</li>)}</ul>
+                    {s.status === "failed" ? (
+                      <div className="max-w-3xl">
+                        <Badge tone="amber">Not assessed</Badge>
+                        <p className="mt-3 text-[14px] leading-relaxed text-charcoal">{s.summary}</p>
+                        <p className="mt-2 text-[13px] text-muted">This section needs a manual review before it can be relied on. No score has been estimated for it.</p>
                       </div>
-                      <div>
-                        <div className="eyebrow mb-2">Gaps</div>
-                        <ul className="space-y-1.5 text-[13px]">{s.weaknesses.map((x) => <li key={x} className="flex gap-2"><span className="mt-1.5 dot dot-high" aria-hidden />{x}</li>)}</ul>
-                      </div>
-                    </div>
-                    {s.actions.length > 0 && (
-                      <div className="mt-4">
-                        <div className="eyebrow mb-2">Recommended actions</div>
-                        <ol className="list-decimal space-y-1 pl-4 text-[13px] text-charcoal">{s.actions.map((x) => <li key={x}>{x}</li>)}</ol>
-                      </div>
-                    )}
-                    {s.unknowns.length > 0 && (
-                      <p className="mt-4 rounded-lg bg-ivory px-3 py-2 text-[12px] text-muted">Not yet known: {s.unknowns.join(" · ")}</p>
+                    ) : (
+                      <>
+                        <p className="max-w-3xl text-[14px] leading-relaxed text-charcoal">{s.summary}</p>
+                        <div className="mt-4 grid gap-4 md:grid-cols-2">
+                          <div>
+                            <div className="eyebrow mb-2">Strengths</div>
+                            <ul className="space-y-1.5 text-[13px]">{s.strengths.map((x) => <li key={x} className="flex gap-2"><span className="mt-1.5 dot dot-strength" aria-hidden />{x}</li>)}</ul>
+                          </div>
+                          <div>
+                            <div className="eyebrow mb-2">Gaps</div>
+                            <ul className="space-y-1.5 text-[13px]">{s.weaknesses.map((x) => <li key={x} className="flex gap-2"><span className="mt-1.5 dot dot-high" aria-hidden />{x}</li>)}</ul>
+                          </div>
+                        </div>
+                        {s.actions.length > 0 && (
+                          <div className="mt-4">
+                            <div className="eyebrow mb-2">Recommended actions</div>
+                            <ol className="list-decimal space-y-1 pl-4 text-[13px] text-charcoal">{s.actions.map((x) => <li key={x}>{x}</li>)}</ol>
+                          </div>
+                        )}
+                        {s.unknowns.length > 0 && (
+                          <p className="mt-4 rounded-lg bg-ivory px-3 py-2 text-[12px] text-muted">Not yet known: {s.unknowns.join(" · ")}</p>
+                        )}
+                      </>
                     )}
                   </div>
                 </details>

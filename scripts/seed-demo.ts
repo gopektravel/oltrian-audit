@@ -9,7 +9,7 @@
  * Requires the database to be free (stop the dev server when using embedded PGlite).
  */
 
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 import { AuditRepository } from "../src/lib/db/repository";
 import { migrate } from "./lib/migrate";
 import type { AssessmentOutput } from "../src/ai/analysts";
@@ -224,7 +224,7 @@ const findings: [SpecialistId, string, string, string, string][] = [
 ];
 
 async function main() {
-  const db = await openDb();
+  const db = await openDbForScript();
   await migrate(db);
   const repo = new AuditRepository(db);
 

@@ -421,7 +421,7 @@ async function stageAwaitAnswers(ctx: PipelineContext): Promise<StageOutcome> {
   return { status: "done", stats: { unanswered: questions.filter((q) => q.answer_state === "unanswered").length, essentialOpen: essential.map((q) => q.key) } };
 }
 
-async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcome> {
+export async function stageAssessSpecialists(ctx: Pick<PipelineContext, "audit" | "repo" | "ai" | "log">): Promise<StageOutcome> {
   const { audit, repo, ai } = ctx;
   const biRow = await repo.getBi(audit.id);
   const bi = biRow!.document;
@@ -452,7 +452,12 @@ async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcom
         messaging = JSON.stringify(ma);
         await repo.saveStagePayload(audit.id, "messaging", ma as unknown as Record<string, unknown>);
       }
-      const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, messaging });
+      let compact = false;
+      const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, messaging }).catch(async (firstError) => {
+        compact = true;
+        ctx.log(`specialist ${sp} first attempt failed: ${(firstError as Error).message}; retrying compact`);
+        return runSpecialist(ai, bi, sp, { answers, messaging, compact });
+      });
       if (sp === "web" && messaging) {
         // Before/after demonstrations from the same evidence (Phase 13).
         try {
@@ -480,28 +485,15 @@ async function stageAssessSpecialists(ctx: PipelineContext): Promise<StageOutcom
         }
       }
       await repo.saveAssessment(audit.id, assessment);
-      await repo.recordUsage(audit.id, { stage: sp, ...usageFields(usage) });
+      await repo.recordUsage(audit.id, { stage: compact ? `${sp}-compact` : sp, ...usageFields(usage) });
       await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
       done.push(sp);
     } catch (e) {
       ctx.log(`specialist ${sp} failed: ${(e as Error).message}`);
-      // One compact retry: the usual cause is an over-long or truncated payload,
-      // and a shorter answer usually completes.
-      try {
-        const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, compact: true });
-        await repo.saveAssessment(audit.id, assessment);
-        await repo.recordUsage(audit.id, { stage: `${sp}-compact`, ...usageFields(usage) });
-        await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
-        done.push(sp);
-        ctx.log(`specialist ${sp} recovered on the compact retry`);
-        continue;
-      } catch (e2) {
-        ctx.log(`specialist ${sp} compact retry failed: ${(e2 as Error).message}`);
-      }
       await repo.saveAssessment(audit.id, {
         specialist: sp,
         status: "failed",
-        summary: `Assessment failed: ${(e as Error).message.slice(0, 200)}`,
+        summary: "This area still needs a manual review.",
         strengths: [],
         weaknesses: [],
         opportunities: [],

@@ -6,7 +6,7 @@ export function Wordmark({ compact = false, href = "/audits" }: { compact?: bool
   return (
     <Link href={href} className="group inline-flex items-baseline gap-2 text-forest">
       <span className="display text-[17px] font-semibold tracking-[-0.02em]">{brand.company}</span>
-      <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted group-hover:text-leaf-ink transition-colors">{brand.product}</span>
+      <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted group-hover:text-leaf-ink transition-colors max-[420px]:hidden">{brand.product}</span>
       {!compact && <span className="ml-1 hidden h-1.5 w-1.5 rounded-full bg-lime md:inline-block" aria-hidden />}
     </Link>
   );
@@ -26,11 +26,11 @@ export function AppShell({
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-line bg-ivory/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1 md:px-6">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             <Wordmark />
             {nav && (
-              <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Main">
+              <nav className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Main">
                 {nav.map((n) => (
                   <Link
                     key={n.href}

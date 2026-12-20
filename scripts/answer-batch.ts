@@ -5,7 +5,7 @@
  *
  * Usage: npx tsx scripts/answer-batch.ts [--force]
  */
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 import { AuditRepository } from "../src/lib/db/repository";
 import { answersToFinancialInputs } from "../src/research/questions";
 
@@ -40,7 +40,7 @@ const BY_INDUSTRY: Record<string, Record<string, unknown>> = {
 
 async function main() {
   const force = process.argv.includes("--force");
-  const db = await openDb();
+  const db = await openDbForScript();
   const repo = new AuditRepository(db);
   const audits = await db.many<{ id: string; business_name: string; industry: string | null; currency: string; status: string }>(
     "select id, business_name, industry, currency, status from audits where status in ('awaiting_answers','queued','draft','failed') order by created_at",

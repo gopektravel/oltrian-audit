@@ -1,8 +1,8 @@
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 import { migrate } from "./lib/migrate";
 
 async function main() {
-  const db = await openDb({ AUDIT_DB: "memory" } as unknown as NodeJS.ProcessEnv);
+  const db = await openDbForScript({ AUDIT_DB: "memory" } as unknown as NodeJS.ProcessEnv);
   const applied = await migrate(db);
   const tables = await db.many<{ table_name: string }>(
     "select table_name from information_schema.tables where table_schema='public' order by 1",

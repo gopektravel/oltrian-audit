@@ -3,6 +3,7 @@
  * Built deterministically from assessments, synthesis, finance and review.
  */
 
+import { SPECIALISTS } from "../domain/types";
 import type { BusinessIntelligence, FinancialInputs, ScenarioResult, SpecialistAssessment, SpecialistId } from "../domain/types";
 import type { Synthesis, Review } from "../ai/analysts";
 import type { FindingRow } from "../lib/db/repository";
@@ -77,7 +78,7 @@ export interface ReportDocument {
     aiVisibility?: { llmsTxt: boolean; allowed: string[]; blocked: string[]; verdict: string };
     technologyCount?: number;
   };
-  specialists: Record<SpecialistId, { summary: string; score?: number; strengths: string[]; weaknesses: string[]; actions: string[]; unknowns: string[] }>;
+  specialists: Record<SpecialistId, { status?: SpecialistAssessment["status"]; summary: string; score?: number; strengths: string[]; weaknesses: string[]; actions: string[]; unknowns: string[] }>;
   opportunities: ReportOpportunity[];
   synthesis: {
     dependencies: Synthesis["dependencies"];
@@ -130,7 +131,7 @@ export interface BuildReportArgs {
 function specialistMap(assessments: SpecialistAssessment[]): ReportDocument["specialists"] {
   const out = {} as ReportDocument["specialists"];
   for (const a of assessments) {
-    out[a.specialist] = { summary: a.summary, score: a.score, strengths: a.strengths, weaknesses: a.weaknesses, actions: a.recommendedActions, unknowns: a.unknowns };
+    out[a.specialist] = { status: a.status, summary: a.summary, score: a.score, strengths: a.strengths, weaknesses: a.weaknesses, actions: a.recommendedActions, unknowns: a.unknowns };
   }
   return out;
 }
@@ -174,7 +175,22 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
     .sort((a, b) => rank(a.impact) - rank(b.impact) || rank(a.effort) - rank(b.effort));
 
   const scores = args.assessments.map((a) => a.score).filter((s): s is number => s !== undefined);
-  const readiness = scores.length ? Math.round(scores.reduce((s, n) => s + n, 0) / scores.length) : undefined;
+  // A headline readiness average over a partial set would mislead. Only a
+  // fully completed assessment may contribute: every one of the five
+  // specialists present, status complete (older rows may omit status, which
+  // reads as complete — same convention as completedAssessment), and no
+  // assessment in a pending/running/degraded/failed state. Scores are
+  // optional per assessment, so the average is over the scores that exist;
+  // with full completeness but no score at all there is nothing to average.
+  const bySpecialist = new Map(args.assessments.map((a) => [a.specialist, a]));
+  const everySpecialistComplete =
+    SPECIALISTS.every((id) => {
+      const a = bySpecialist.get(id);
+      return Boolean(a) && (a!.status ?? "complete") === "complete";
+    }) && args.assessments.every((a) => (a.status ?? "complete") === "complete");
+  const readiness = everySpecialistComplete && scores.length
+    ? Math.round(scores.reduce((s, n) => s + n, 0) / scores.length)
+    : undefined;
 
   const strengths = uniq([...args.assessments.flatMap((a) => a.strengths), ...args.findings.filter((f) => f.severity === "strength").map((f) => f.title)]).slice(0, 12);
   const weaknesses = uniq([...args.assessments.flatMap((a) => a.weaknesses), ...args.findings.filter((f) => ["critical", "high"].includes(f.severity)).map((f) => f.title)]).slice(0, 12);

@@ -1,7 +1,7 @@
 /** Run ONLY while the dev server is stopped (PGlite is single-process). */
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 async function main() {
-  const db = await openDb();
+  const db = await openDbForScript();
   const rows = await db.many<{ id: string; audit_id: string; status: string; attempts: number; max_attempts: number }>(
     "select id, audit_id, status, attempts, max_attempts from audit_jobs where status = 'failed'",
   );

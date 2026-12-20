@@ -1,6 +1,6 @@
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 async function main() {
-  const db = await openDb();
+  const db = await openDbForScript();
   const r = await db.one("select 1 as ok");
   console.log("opened:", r);
   await db.close();

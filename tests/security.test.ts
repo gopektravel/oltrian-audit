@@ -54,6 +54,21 @@ describe("customer payload allowlist", () => {
   const customer = toCustomerReport(doc);
   const json = JSON.stringify(customer);
 
+  it("redacts legacy specialist diagnostics and identifies missing assessments", () => {
+    const spark = { summary: "Assessment failed: private stderr", strengths: [], weaknesses: [], actions: [], unknowns: [] };
+    const result = toCustomerReport({ ...doc, specialists: { ...doc.specialists, spark } });
+    expect(JSON.stringify(result)).not.toContain("private stderr");
+    expect(result.specialists.spark.status).toBe("failed");
+    expect(result.specialists.web.status).toBe("failed");
+  });
+
+  it("treats a specialist without a string summary as not assessed (no crash)", () => {
+    const broken = { strengths: [], weaknesses: [], actions: [], unknowns: [] } as never;
+    const result = toCustomerReport({ ...doc, specialists: { ...doc.specialists, web: broken } });
+    expect(result.specialists.web.status).toBe("failed");
+    expect(result.specialists.web.summary).toBe("This area still needs a manual review.");
+  });
+
   it("drops internal data", () => {
     expect(json).not.toContain("internal answer");
     expect(json).not.toContain("internal objection");

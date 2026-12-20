@@ -12,7 +12,9 @@
  * Read-only. Run while the dev server is stopped (PGlite is single-process).
  * Usage: npx tsx scripts/evaluate-reports.ts [--json]
  */
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
+import { SPECIALISTS } from "../src/domain/types";
+import { completedAssessment } from "../src/report/customer";
 import { AuditRepository } from "../src/lib/db/repository";
 import type { ReportDocument } from "../src/report/document";
 
@@ -24,7 +26,7 @@ const SECTIONS: [string, (d: ReportDocument) => boolean][] = [
   ["ai visibility", (d) => Boolean(d.market?.aiVisibility)],
   ["website measurements", (d) => Boolean(d.website?.performance?.score !== undefined)],
   ["structured data", (d) => Boolean(d.website?.structuredData)],
-  ["specialists", (d) => Object.keys(d.specialists ?? {}).length === 5],
+  ["specialists", (d) => SPECIALISTS.every(id => completedAssessment(d.specialists?.[id]))],
   ["financial scenarios", (d) => (d.finance?.scenarios?.length ?? 0) >= 3],
   ["roadmap", (d) => (d.roadmap?.length ?? 0) > 0],
   ["swot", (d) => Boolean(d.swot)],
@@ -58,7 +60,7 @@ export function evaluateReport(auditId: string, businessName: string, d: ReportD
   }
   const honestyScore = Math.max(0, 1 - problems.length * 0.34);
 
-  const recs = [...Object.values(d.specialists ?? {}).flatMap((s) => s.actions ?? []), ...(d.opportunities ?? []).map((o) => o.title)];
+  const recs = [...Object.values(d.specialists ?? {}).filter(Boolean).flatMap((s) => s.actions ?? []), ...(d.opportunities ?? []).map((o) => o.title)];
   const generic = recs.filter((r) => GENERIC.some((g) => g.test(r))).length;
   const specificityScore = recs.length ? 1 - generic / recs.length : 0;
 
@@ -66,7 +68,7 @@ export function evaluateReport(auditId: string, businessName: string, d: ReportD
   const missing = SECTIONS.filter(([, f]) => !f(d)).map(([k]) => k);
   const completenessScore = present.length / SECTIONS.length;
 
-  const specialistScores = Object.values(d.specialists ?? {}).filter((s) => s.score !== undefined).length;
+  const specialistScores = SPECIALISTS.filter(id => completedAssessment(d.specialists?.[id]) && Number.isFinite(d.specialists[id].score)).length;
   const presentationScore = (d.headline ? 0.4 : 0) + (specialistScores / 5) * 0.4 + ((d.roadmap?.length ?? 0) > 0 ? 0.2 : 0);
 
   const overall = evidenceScore * 0.25 + honestyScore * 0.25 + specificityScore * 0.2 + completenessScore * 0.2 + presentationScore * 0.1;
@@ -86,7 +88,7 @@ export function evaluateReport(auditId: string, businessName: string, d: ReportD
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 async function main() {
-  const db = await openDb();
+  const db = await openDbForScript();
   const repo = new AuditRepository(db);
   const rows = await db.many<{ audit_id: string; business_name: string }>(
     "select r.audit_id, a.business_name from audit_reports r join audits a on a.id = r.audit_id order by a.created_at",
@@ -118,7 +120,7 @@ async function main() {
   }
 }
 
-void main().catch((e) => {
+if (require.main === module) void main().catch((e) => {
   console.error(e);
   process.exit(1);
 });

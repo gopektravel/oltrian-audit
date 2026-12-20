@@ -1,10 +1,10 @@
 /** Verify the app role against a real Postgres (production Supabase).
  * Migrations run through the owner path (service role / supabase), never the app role. */
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 import { AuditRepository } from "../src/lib/db/repository";
 
 async function main() {
-  const db = await openDb();
+  const db = await openDbForScript();
   console.log("dialect:", db.dialect);
   const repo = new AuditRepository(db);
   const audit = await repo.createAudit({ businessName: "Prod Verification", websiteUrl: "https://oltrian.com", location: "Ghent", source: "verification" });

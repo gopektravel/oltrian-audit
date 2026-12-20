@@ -4,7 +4,7 @@ import type { Db } from "../src/lib/db/driver";
 import { AuditRepository } from "../src/lib/db/repository";
 import { migrate } from "../scripts/lib/migrate";
 import { Coordinator } from "../src/coordinator/worker";
-import { STAGES } from "../src/coordinator/pipeline";
+import { STAGES, stageAssessSpecialists } from "../src/coordinator/pipeline";
 import type { AiProvider, AiRequest, AiResponse } from "../src/ai/provider";
 
 /**
@@ -64,6 +64,42 @@ afterAll(async () => {
 });
 
 describe("coordinator pipeline (integration)", () => {
+  it("keeps measured copy and rewrites on compact recovery and isolates failed specialists", async () => {
+    const audit = await repo.createAudit({ businessName: "Example" });
+    await repo.saveBi(audit.id, {
+      identity: { name: { value: "Example", confidence: "stated" }, locations: [] },
+      website: { url: "https://example.org", reachable: true, pagesCrawled: 1, pages: [], textContent: "Call us today" },
+      coverage: { modules: {}, score: 0 },
+    }, "test", 0);
+    const fake = new ScriptedProvider();
+    const webPrompts: string[] = [];
+    const ai = { name: fake.name, async complete(req: AiRequest) {
+      const prompt = req.messages.map(m => m.content).join(" ");
+      if (req.stage === "spark") throw new Error("private diagnostic");
+      if (req.stage === "web") webPrompts.push(prompt);
+      // The first web attempt must be a full (non-compact) call; only the
+      // compact retry may carry both markers, plus the messaging evidence.
+      if (req.stage === "web" && !(prompt.includes("COMPACT RETRY") && prompt.includes("MEASURED MESSAGING EVIDENCE"))) throw new Error("retry");
+      const response = await fake.complete(req);
+      if (req.stage === "messaging") response.text = JSON.stringify({ summary: "Shorten", rewrites: [{ where: "CTA", current: "Call us today", proposed: "Call now" }], clarify: [], unknowns: [] });
+      return response;
+    } };
+    const result = await stageAssessSpecialists({ audit, repo, ai, log: () => {} });
+    expect(result.stats?.failed).toEqual(["spark"]);
+    expect((await repo.getAssessment(audit.id, "spark"))?.summary).not.toContain("private diagnostic");
+    expect(await repo.getStagePayload(audit.id, "messaging_rewrite")).toMatchObject({ summary: "Shorten" });
+    // Recovery really happened on the retry: first call full, second compact
+    // with evidence, the recovered assessment persisted complete, and the
+    // usage recorded under the compact stage.
+    expect(webPrompts.length).toBeGreaterThanOrEqual(2);
+    expect(webPrompts[0]).not.toContain("COMPACT RETRY");
+    expect(webPrompts[1]).toContain("COMPACT RETRY");
+    expect(webPrompts[1]).toContain("MEASURED MESSAGING EVIDENCE");
+    expect((await repo.getAssessment(audit.id, "web"))?.status).toBe("complete");
+    const usage = await repo.usageSummary(audit.id);
+    expect(usage.some((u) => u.stage === "web-compact")).toBe(true);
+  });
+
   it("runs every stage on a real website and produces a report", { timeout: 240_000 }, async () => {
     // Network-dependent collectors are verified separately (lighthouse-demo, osm-demo);
     // this test stays hermetic and fast.

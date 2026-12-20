@@ -1,5 +1,5 @@
 /** Answers the essential questions of an audit for demo/testing, like an operator would. */
-import { openDb } from "../src/lib/db";
+import { openDbForScript } from "./lib/open-db";
 import { AuditRepository } from "../src/lib/db/repository";
 
 const DEMO_ANSWERS: Record<string, unknown> = {
@@ -26,7 +26,7 @@ const DEMO_ANSWERS: Record<string, unknown> = {
 async function main() {
   const auditId = process.argv[2];
   if (!auditId) throw new Error("usage: answer-essential.ts <auditId>");
-  const db = await openDb();
+  const db = await openDbForScript();
   const repo = new AuditRepository(db);
   const questions = await repo.listQuestions(auditId);
   let answered = 0;

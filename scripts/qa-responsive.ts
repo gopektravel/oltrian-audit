@@ -18,6 +18,7 @@ const extraUrl = extraIdx > -1 ? process.argv[extraIdx + 1] : null;
 const token = process.env.AUDIT_OPERATOR_TOKEN ?? "dev-operator-token-change-me";
 
 const viewports = [
+  { name: "small", width: 320, height: 700 },
   { name: "mobile", width: 390, height: 844 },
   { name: "tablet", width: 768, height: 1024 },
   { name: "desktop", width: 1280, height: 900 },
