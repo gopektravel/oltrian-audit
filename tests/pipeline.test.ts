@@ -196,3 +196,55 @@ describe("coordinator pipeline (integration)", () => {
     expect(["queued", "failed", "succeeded"].includes(j!.status)).toBe(true); // deterministic: no infinite loop
   });
 });
+
+describe("specialist execution", () => {
+  it("runs independent specialists concurrently, not one after another", async () => {
+    const audit = await repo.createAudit({ businessName: "Concurrent Co" });
+    await repo.saveBi(audit.id, {
+      identity: { name: { value: "Concurrent Co", confidence: "stated" }, locations: [] },
+      coverage: { modules: {}, score: 0 },
+    }, "test", 0);
+    process.env.AI_CONCURRENCY = "3";
+    let inFlight = 0;
+    let peak = 0;
+    const fake = new ScriptedProvider();
+    const ai = { name: fake.name, async complete(req: AiRequest) {
+      if (["ollie", "spark", "scout", "echo"].includes(req.stage ?? "")) {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 150));
+        inFlight--;
+      }
+      return fake.complete(req);
+    } };
+    try {
+      const result = await stageAssessSpecialists({ audit, repo, ai, log: () => {} });
+      // More than one specialist was in flight at the same time.
+      expect(peak).toBeGreaterThan(1);
+      expect(result.stats?.concurrency).toBe(3);
+    } finally {
+      delete process.env.AI_CONCURRENCY;
+    }
+  });
+
+  it("persists a finished specialist so a retry never redoes it", async () => {
+    const audit = await repo.createAudit({ businessName: "Persist Co" });
+    await repo.saveBi(audit.id, {
+      identity: { name: { value: "Persist Co", confidence: "stated" }, locations: [] },
+      coverage: { modules: {}, score: 0 },
+    }, "test", 0);
+    const fake = new ScriptedProvider();
+    let webCalls = 0;
+    const ai = { name: fake.name, async complete(req: AiRequest) {
+      if (req.stage === "web") webCalls++;
+      // Spark fails every time, which makes the stage fail overall.
+      if (req.stage === "spark") throw new Error("spark down");
+      return fake.complete(req);
+    } };
+    await expect(stageAssessSpecialists({ audit, repo, ai, log: () => {} })).resolves.toBeTruthy();
+    expect((await repo.getAssessment(audit.id, "web"))?.status).toBe("complete");
+    // Second run: the completed web assessment is reused, never re-requested.
+    await stageAssessSpecialists({ audit, repo, ai, log: () => {} });
+    expect(webCalls).toBe(1);
+  });
+});

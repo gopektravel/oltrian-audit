@@ -451,92 +451,139 @@ async function stageAwaitAnswers(ctx: PipelineContext): Promise<StageOutcome> {
   return { status: "done", stats: { unanswered: questions.filter((q) => q.answer_state === "unanswered").length, essentialOpen: essential.map((q) => q.key) } };
 }
 
+export interface SpecialistDeps {
+  audit: Pick<PipelineContext["audit"], "id" | "business_name" | "language">;
+  repo: Pick<
+    PipelineContext["repo"],
+    | "getBi"
+    | "answeredValues"
+    | "getAssessment"
+    | "saveStagePayload"
+    | "saveAssessment"
+    | "recordUsage"
+    | "replaceFindingsFor"
+  >;
+  ai: PipelineContext["ai"];
+  log: PipelineContext["log"];
+}
+
+/** One specialist, persisted immediately so a retry or restart never loses it. */
+async function assessOne(ctx: SpecialistDeps, sp: (typeof ALL_SPECIALISTS)[number], bi: BusinessIntelligence, answers: Record<string, unknown>): Promise<void> {
+  const { audit, repo, ai } = ctx;
+  try {
+    // Messaging evidence is deterministic and only relevant to the Web specialist.
+    let messaging: string | undefined;
+    if (sp === "web" && bi.website?.textContent) {
+      const ma = analyzeMessaging(
+        messagingEvidenceFrom({
+          title: bi.website.title,
+          description: bi.website.description,
+          h1: bi.website.pages[0]?.h1 ?? [],
+          headings: bi.website.pages.flatMap((pg) => pg.h1 ?? []),
+          // No stored CTA text yet: the analyst reads the copy itself; forms only signal intent.
+          ctas: bi.website.forms?.hasBooking ? ["book"] : bi.website.forms?.hasContactForm ? ["contact"] : [],
+          text: bi.website.textContent,
+        }),
+      );
+      messaging = JSON.stringify(ma);
+      await repo.saveStagePayload(audit.id, "messaging", ma as unknown as Record<string, unknown>);
+    }
+    let compact = false;
+    const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, messaging }).catch(async (firstError) => {
+      compact = true;
+      ctx.log(`specialist ${sp} first attempt failed: ${(firstError as Error).message}; retrying compact`);
+      return runSpecialist(ai, bi, sp, { answers, messaging, compact });
+    });
+    if (sp === "web" && messaging) {
+      // Before/after demonstrations from the same evidence (Phase 13).
+      try {
+        const { rewrite } = await runMessagingAnalysis(ai, {
+          businessName: audit.business_name,
+          language: audit.language,
+          analysis: JSON.parse(messaging) as never,
+          pageText: bi.website?.textContent ?? "",
+        });
+        await repo.saveStagePayload(audit.id, "messaging_rewrite", rewrite as unknown as Record<string, unknown>);
+      } catch (e) {
+        ctx.log(`messaging rewrite failed: ${(e as Error).message}`);
+        // Degrade honestly: turn the deterministic analysis into one concrete
+        // proposal so the report still delivers a before/after.
+        const ma = JSON.parse(messaging) as { checks: { key: string; question: string; score: number; evidence: string[]; issue?: string }[] };
+        const worst = ma.checks.filter((c) => c.score < 1 && c.evidence[0]).sort((a, b) => a.score - b.score)[0];
+        if (worst) {
+          await repo.saveStagePayload(audit.id, "messaging_rewrite", {
+            summary: "The AI rewrite pass failed; this entry records only what was measured.",
+            rewrites: [],
+            clarify: [`${worst.question} Current wording: "${worst.evidence[0].slice(0, 160)}". ${worst.issue ?? ""}`.trim()],
+            unknowns: ["No AI-generated rewrite for this audit."],
+          });
+        }
+      }
+    }
+    await repo.saveAssessment(audit.id, assessment);
+    await repo.recordUsage(audit.id, { stage: compact ? `${sp}-compact` : sp, ...usageFields(usage) });
+    await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
+  } catch (e) {
+    ctx.log(`specialist ${sp} failed: ${(e as Error).message}`);
+    await repo.saveAssessment(audit.id, {
+      specialist: sp,
+      status: "failed",
+      summary: "This area still needs a manual review.",
+      strengths: [],
+      weaknesses: [],
+      opportunities: [],
+      findings: [],
+      recommendedActions: [],
+      unknowns: ["This specialist could not be assessed automatically; review manually."],
+    });
+    throw e;
+  }
+}
+
+/** Assess `todo` with at most `limit` specialists in flight; collected results share one dossier. */
+async function runSpecialists(ctx: SpecialistDeps, todo: (typeof ALL_SPECIALISTS)[number][], bi: BusinessIntelligence, answers: Record<string, unknown>, limit: number): Promise<{ done: string[]; failed: string[] }> {
+  const done: string[] = [];
+  const failed: string[] = [];
+  const queue = [...todo];
+  const lanes = Array.from({ length: Math.max(1, Math.min(limit, queue.length)) }, async () => {
+    for (let sp = queue.shift(); sp; sp = queue.shift()) {
+      try {
+        await assessOne(ctx, sp, bi, answers);
+        done.push(sp);
+      } catch {
+        failed.push(sp);
+      }
+    }
+  });
+  await Promise.all(lanes);
+  return { done, failed };
+}
+
 export async function stageAssessSpecialists(ctx: Pick<PipelineContext, "audit" | "repo" | "ai" | "log">): Promise<StageOutcome> {
   const { audit, repo, ai } = ctx;
   const biRow = await repo.getBi(audit.id);
   const bi = biRow!.document;
   const answers = await repo.answeredValues(audit.id);
+  // The dossier and answers are shared by every specialist: one read, no
+  // repeated crawling or model calls for research they all need.
+  const todo: (typeof ALL_SPECIALISTS)[number][] = [];
   const done: string[] = [];
-  const failed: string[] = [];
   for (const sp of ALL_SPECIALISTS) {
     const existing = await repo.getAssessment(audit.id, sp);
-    if (existing && existing.status === "complete") {
-      done.push(sp);
-      continue;
-    }
-    try {
-      // Messaging evidence is deterministic and only relevant to the Web specialist.
-      let messaging: string | undefined;
-      if (sp === "web" && bi.website?.textContent) {
-        const ma = analyzeMessaging(
-          messagingEvidenceFrom({
-            title: bi.website.title,
-            description: bi.website.description,
-            h1: bi.website.pages[0]?.h1 ?? [],
-            headings: bi.website.pages.flatMap((pg) => pg.h1 ?? []),
-            // No stored CTA text yet: the analyst reads the copy itself; forms only signal intent.
-            ctas: bi.website.forms?.hasBooking ? ["book"] : bi.website.forms?.hasContactForm ? ["contact"] : [],
-            text: bi.website.textContent,
-          }),
-        );
-        messaging = JSON.stringify(ma);
-        await repo.saveStagePayload(audit.id, "messaging", ma as unknown as Record<string, unknown>);
-      }
-      let compact = false;
-      const { assessment, usage } = await runSpecialist(ai, bi, sp, { answers, messaging }).catch(async (firstError) => {
-        compact = true;
-        ctx.log(`specialist ${sp} first attempt failed: ${(firstError as Error).message}; retrying compact`);
-        return runSpecialist(ai, bi, sp, { answers, messaging, compact });
-      });
-      if (sp === "web" && messaging) {
-        // Before/after demonstrations from the same evidence (Phase 13).
-        try {
-          const { rewrite } = await runMessagingAnalysis(ai, {
-            businessName: audit.business_name,
-            language: audit.language,
-            analysis: JSON.parse(messaging) as never,
-            pageText: bi.website?.textContent ?? "",
-          });
-          await repo.saveStagePayload(audit.id, "messaging_rewrite", rewrite as unknown as Record<string, unknown>);
-        } catch (e) {
-          ctx.log(`messaging rewrite failed: ${(e as Error).message}`);
-          // Degrade honestly: turn the deterministic analysis into one concrete
-          // proposal so the report still delivers a before/after.
-          const ma = JSON.parse(messaging) as { checks: { key: string; question: string; score: number; evidence: string[]; issue?: string }[] };
-          const worst = ma.checks.filter((c) => c.score < 1 && c.evidence[0]).sort((a, b) => a.score - b.score)[0];
-          if (worst) {
-            await repo.saveStagePayload(audit.id, "messaging_rewrite", {
-              summary: "The AI rewrite pass failed; this entry records only what was measured.",
-              rewrites: [],
-              clarify: [`${worst.question} Current wording: "${worst.evidence[0].slice(0, 160)}". ${worst.issue ?? ""}`.trim()],
-              unknowns: ["No AI-generated rewrite for this audit."],
-            });
-          }
-        }
-      }
-      await repo.saveAssessment(audit.id, assessment);
-      await repo.recordUsage(audit.id, { stage: compact ? `${sp}-compact` : sp, ...usageFields(usage) });
-      await repo.replaceFindingsFor(audit.id, [sp], assessment.findings.map((f) => ({ ...f, createdBy: "system" })));
-      done.push(sp);
-    } catch (e) {
-      ctx.log(`specialist ${sp} failed: ${(e as Error).message}`);
-      await repo.saveAssessment(audit.id, {
-        specialist: sp,
-        status: "failed",
-        summary: "This area still needs a manual review.",
-        strengths: [],
-        weaknesses: [],
-        opportunities: [],
-        findings: [],
-        recommendedActions: [],
-        unknowns: ["This specialist could not be assessed automatically; review manually."],
-      });
-      failed.push(sp);
-    }
+    if (existing && existing.status === "complete") done.push(sp);
+    else todo.push(sp);
   }
+  // Independent specialists run concurrently (AI_CONCURRENCY, default 2):
+  // each one is a separate model call with no shared state, and each result
+  // is persisted the moment it finishes, so a retry or restart resumes with
+  // only the missing ones.
+  const limit = Math.max(1, Number(process.env.AI_CONCURRENCY ?? 2));
+  const started = Date.now();
+  const run = await runSpecialists({ audit, repo, ai, log: ctx.log }, todo, bi, answers, limit);
+  const failed = run.failed;
   // all failed -> stage fails (retryable); some failed -> degraded but continuing
-  if (failed.length === ALL_SPECIALISTS.length) throw new Error("all specialist assessments failed");
-  return { status: "done", stats: { done, failed } };
+  if (todo.length > 0 && failed.length === todo.length && done.length === 0) throw new Error("all specialist assessments failed");
+  return { status: "done", stats: { done: [...done, ...run.done], failed, concurrency: limit, durationMs: Date.now() - started } };
 }
 
 function usageFields(u: { provider: string; model: string; inputTokens: number; outputTokens: number; cost: number; durationMs: number; sessionId?: string }) {
