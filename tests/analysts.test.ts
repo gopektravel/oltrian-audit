@@ -44,6 +44,20 @@ describe("specialist prompts", () => {
     expect(s.length).toBeLessThan(70_000);
   });
 
+  it("states what was never collected so a specialist cannot invent it", () => {
+    const s = dossierForPrompt(bi);
+    const { notCollected } = JSON.parse(s);
+    // The fixture has no maps/reviews/comparison: those must be named as absent.
+    expect(notCollected.join(" | ")).toMatch(/Google Maps/);
+    expect(notCollected.join(" | ")).toMatch(/review ratings/);
+    const withMaps = dossierForPrompt({
+      ...bi,
+      maps: { found: true, rating: 4.8, reviewCount: 120 },
+      reviews: [{ platform: "Google", rating: 4.8, count: 120 }],
+    });
+    expect(JSON.parse(withMaps).notCollected.join(" | ")).not.toMatch(/Google Maps/);
+  });
+
   it("adds a compact instruction only on a compact retry", async () => {
     const seen: string[] = [];
     const provider = {
