@@ -17,6 +17,7 @@ import { researchGeo } from "../research/collectors/osm";
 import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
+import { pageEvidence } from "../research/evidence-pages";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
 import { domainIntel } from "../research/collectors/domain";
@@ -97,6 +98,12 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
     maxBytes: Number(process.env.RESEARCH_MAX_BYTES ?? 3_000_000),
     render: process.env.RESEARCH_RENDER !== "false",
     log: ctx.log,
+    // Each notable page is its own citable observation: evidence grows with
+    // what was actually measured, not with one aggregate row.
+    onPage: async (page) => {
+      const ev = pageEvidence(page);
+      if (ev) await repo.addEvidence(audit.id, [ev]);
+    },
   });
   const biRow = await repo.getBi(audit.id);
   const bi: BusinessIntelligence = biRow?.document ?? {
