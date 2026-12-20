@@ -10,9 +10,9 @@ Status as of 2026-12-17. Free-first: everything below runs at €0 today.
 | Lighthouse | local Chromium (`scripts/lighthouse-run.mjs`) | performance, accessibility, SEO, best practices, CWV lab metrics |
 | OpenStreetMap Nominatim | public API (fair-use, 1 req/s) | geocoding a business location |
 | OpenStreetMap Overpass | public mirrors | nearby businesses, competitor discovery |
-| RDAP | rdap.org bootstrap | domain registration data |
-| DNS | Node resolver + Google Public DNS (DoH) | records, SPF/DMARC/DKIM hints |
-| ECB reference rates | ecb.europa.eu XML | explicit currency conversion only |
+| RDAP | rdap.org bootstrap | domain registration data (domain intelligence in the website stage) |
+| DNS | Node resolver + Google Public DNS (DoH) | records, SPF/DMARC/DKIM hints (domain intelligence in the website stage) |
+| ECB reference rates | ecb.europa.eu XML | explicit currency conversion only (module ready; not yet called by the pipeline) |
 | Technology detection | own MIT fingerprint set | CMS, framework, analytics, payments, booking… |
 | AI search visibility | robots.txt AI-crawler rules + llms.txt | GPTBot/ClaudeBot/PerplexityBot etc. |
 | AI backend | OpenCode CLI with free models | specialist analysis, synthesis, review |
@@ -22,8 +22,13 @@ Status as of 2026-12-17. Free-first: everything below runs at €0 today.
 | Integration | Env var | Free allowance | What it adds |
 |---|---|---|---|
 | Google Places | `GOOGLE_PLACES_API_KEY` | Monthly free allowance per SKU; **billing must be enabled on the Google Cloud project** | Maps presence, rating, review count, address, hours |
-| Google PageSpeed Insights | none needed | Free quota | Cross-check of Lighthouse (we already run Lighthouse locally) |
-| Search visibility (e.g. Brave Search) | `SEARCH_API_KEY`, `SEARCH_API_URL` | Free tier per provider | Search-result presence for the business name |
+
+## Planned, not implemented
+
+| Integration | Env var | What it would add |
+|---|---|---|
+| Google PageSpeed Insights | none needed | Cross-check of Lighthouse (we already run Lighthouse locally) - no code exists yet |
+| Search visibility (e.g. Brave Search) | `SEARCH_API_KEY`, `SEARCH_API_URL` | Search-result presence for the business name - no adapter exists yet |
 
 ## Not provisionable autonomously (needs the owner)
 
