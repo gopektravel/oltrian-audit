@@ -112,11 +112,12 @@ describe("buildReport headline readiness", () => {
   });
 
   it("exposes per-area readiness only for completed, scored specialists", () => {
-    // A failed specialist must not show a score in its area; a missing one is null.
+    // A failed specialist must not show a score in its area, even if a stale
+    // numeric score is stored with it; a missing one is null.
     const doc = buildReport(
       argsWith([
         assessment("web", { score: 60 }),
-        assessment("spark", { status: "failed", score: undefined }),
+        assessment("spark", { status: "failed", score: 40 }),
         assessment("echo", { score: 90 }),
         assessment("ollie", { score: 70 }),
       ]),

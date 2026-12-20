@@ -350,5 +350,8 @@ function uniq(arr: string[]): string[] {
 }
 
 function scoreOf(assessments: SpecialistAssessment[], s: SpecialistId): number | null {
-  return assessments.find((a) => a.specialist === s)?.score ?? null;
+  const a = assessments.find((x) => x.specialist === s);
+  // A failed/pending assessment is not an assessment: never show its score.
+  if (!a || (a.status ?? "complete") !== "complete") return null;
+  return a.score ?? null;
 }
