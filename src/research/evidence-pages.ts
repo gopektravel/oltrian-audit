@@ -11,6 +11,29 @@
 import type { CrawledPage } from "./collectors/crawler";
 import { makeEvidence } from "./evidence";
 import type { EvidenceRecord } from "./evidence";
+import type { CrawlResult } from "./collectors/crawler";
+
+/** Kinds whose coverage means the crawl has seen everything a buyer would. */
+const COVERED = ["service", "pricing", "contact", "booking", "about"] as const;
+
+/**
+ * Whether the crawl has enough: every navigational kind covered and at
+ * least one service page. Reads the measured inventory, not a guess.
+ */
+export function researchSatisfied(crawl: Pick<CrawlResult, "pages" | "reachable">, inventory: { counts: Record<string, number> }): boolean {
+  if (!crawl.reachable || crawl.pages.length === 0) return false;
+  return COVERED.every((kind) => (inventory.counts[kind] ?? 0) > 0) && (inventory.counts.service ?? 0) > 0;
+}
+
+/**
+ * The next gap to fill, in the order a consultant would: offer first, then
+ * how to buy, then how to reach, then who they are. `undefined` when the
+ * crawl is already satisfied or nothing is left to try.
+ */
+export function nextResearchGap(inventory: { counts: Record<string, number> }): string | undefined {
+  const order = ["service", "pricing", "booking", "contact", "about"] as const;
+  return order.find((kind) => (inventory.counts[kind] ?? 0) === 0);
+}
 
 /** Measurements on one page that a consultant would actually cite. */
 export function pageEvidence(page: CrawledPage): EvidenceRecord | null {

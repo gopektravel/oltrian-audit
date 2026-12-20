@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageEvidence, pageEvidenceBatch } from "../src/research/evidence-pages";
+import { nextResearchGap, pageEvidence, pageEvidenceBatch, researchSatisfied } from "../src/research/evidence-pages";
 import type { CrawledPage } from "../src/research/collectors/crawler";
 
 function page(over: Partial<Omit<CrawledPage, "extracted">> & { extracted?: Partial<CrawledPage["extracted"]> } = {}): CrawledPage {
@@ -37,8 +37,7 @@ function page(over: Partial<Omit<CrawledPage, "extracted">> & { extracted?: Part
   };
 }
 
-describe("per-page evidence", () => {
-  it("cites a page with a real conversion or contact signal", () => {
+describe("per-page evidence", () => {  it("cites a page with a real conversion or contact signal", () => {
     const e = pageEvidence(page({ url: "https://acme.example/contact", extracted: { forms: { count: 1, hasContactForm: true, hasBooking: false, hasNewsletter: false, actions: [] }, contactPoints: [{ kind: "phone", value: "+61 3 0000 0000" }] } }));
     expect(e?.collector).toBe("page");
     expect(e?.claim).toContain("contact form");
@@ -63,5 +62,26 @@ describe("per-page evidence", () => {
     const e = pageEvidence(page({ extracted: { forms: { count: 0, hasContactForm: false, hasBooking: false, hasNewsletter: false, actions: [] }, wordCount: 50 } }));
     expect(e?.claim).not.toContain("form");
     expect(e?.claim).not.toContain("phone");
+  });
+});
+
+describe("research stopping criteria", () => {
+  const counts = (c: Record<string, number>) => ({ counts: c });
+
+  it("is satisfied only when the crawl covered the buying journey", () => {
+    const full = counts({ service: 3, pricing: 1, booking: 1, contact: 1, about: 1 });
+    expect(researchSatisfied({ reachable: true, pages: [page()] }, full)).toBe(true);
+    // A missing pricing page is a real gap, not a reason to keep crawling blindly forever.
+    expect(researchSatisfied({ reachable: true, pages: [page()] }, counts({ service: 2, contact: 1 }))).toBe(false);
+    // An unreachable site is never "satisfied", whatever the counts say.
+    expect(researchSatisfied({ reachable: false, pages: [] }, full)).toBe(false);
+    // No service page at all is never enough.
+    expect(researchSatisfied({ reachable: true, pages: [page()] }, counts({ contact: 1, about: 1 }))).toBe(false);
+  });
+
+  it("names the next gap in consultant order", () => {
+    expect(nextResearchGap(counts({ service: 1 }))).toBe("pricing");
+    expect(nextResearchGap(counts({ service: 1, pricing: 1 }))).toBe("booking");
+    expect(nextResearchGap(counts({ service: 1, pricing: 1, booking: 1, contact: 1, about: 1 }))).toBeUndefined();
   });
 });

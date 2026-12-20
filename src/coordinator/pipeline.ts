@@ -17,7 +17,7 @@ import { researchGeo } from "../research/collectors/osm";
 import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
-import { pageEvidence } from "../research/evidence-pages";
+import { pageEvidence, researchSatisfied, nextResearchGap } from "../research/evidence-pages";
 import { contentInventory, inventoryClaim } from "../research/content-inventory";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
@@ -138,12 +138,43 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
   // Keep the measured values for later stages: the competitor comparison must
   // judge the prospect with the same extraction as the competitors (no second crawl).
   const a11yNodes = a11y.reduce((n, v) => n + v.nodes, 0);
-  // What the pages actually cover (services, pricing, contact, blog): the
-  // basis for offer and positioning work without a paid search API. It is
-  // stored on the BI record so the specialists' dossier carries it.
-  const inventory = contentInventory(crawl.pages);
+  // Content inventory of the first pass; an adaptive second pass fills gaps.
+  let inventory = contentInventory(crawl.pages);
+  let adaptive: { reason: string; pages: number; added: string[] } | undefined;
+  // Adaptive research: spend a bounded second pass only because of what the
+  // first one found - and only while the audit has time left.
+  const startedAt = Date.now();
+  const budgetMs = Number(process.env.RESEARCH_TIME_BUDGET_MS ?? 8 * 60_000);
+  if (!researchSatisfied(crawl, inventory) && Date.now() - startedAt < budgetMs / 2) {
+    const gap = nextResearchGap(inventory);
+    const extra = crawl.pages
+      .flatMap((p) => p.extracted?.links.internal ?? [])
+      .filter((u) => !crawl.pages.some((p) => p.url === u))
+      .slice(0, 6);
+    if (extra.length) {
+      ctx.log(`adaptive second pass: gap "${gap ?? "none"}", trying ${extra.length} unvisited link(s)`);
+      const second = await crawlWebsite(extra[0]!, {
+        maxPages: Math.max(0, Math.min(4, Number(process.env.RESEARCH_ADAPTIVE_PAGES ?? 4))),
+        concurrency: 1,
+        timeoutMs: Number(process.env.RESEARCH_PAGE_TIMEOUT_MS ?? 25_000),
+        render: false,
+        log: ctx.log,
+        onPage: async (page) => {
+          const ev = pageEvidence(page);
+          if (ev) await repo.addEvidence(audit.id, [ev]);
+        },
+      }).catch(() => null);
+      if (second?.pages.length) {
+        const known = new Set(crawl.pages.map((p) => p.url));
+        const fresh = second.pages.filter((p) => !known.has(p.url));
+        inventory = contentInventory([...crawl.pages, ...fresh]);
+        adaptive = { reason: `gap: ${gap ?? "unknown"}`, pages: fresh.length, added: fresh.map((p) => p.url) };
+      }
+    }
+  }
   merged.contentInventory = inventory;
   await repo.saveStagePayload(audit.id, "content-inventory", inventory as unknown as Record<string, unknown>);
+  if (adaptive) await repo.saveStagePayload(audit.id, "adaptive-research", adaptive as unknown as Record<string, unknown>);
   await repo.saveBi(audit.id, merged, "research_website", merged.coverage?.score ?? 0);
   await repo.saveStagePayload(audit.id, "prospect-measures", {
     a11yViolations: a11yNodes,
