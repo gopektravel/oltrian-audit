@@ -36,7 +36,7 @@ export interface ReportEvaluation {
   auditId: string;
   businessName: string;
   generatedAt: string;
-  evidence: { collectors: string[]; items: number; score: number };
+  evidence: { collectors: string[]; items: number; sourced: number; score: number };
   honesty: { score: number; problems: string[] };
   specificity: { generic: number; total: number; score: number };
   completeness: { present: string[]; missing: string[]; score: number };
@@ -44,11 +44,16 @@ export interface ReportEvaluation {
   overall: number;
 }
 
-export function evaluateReport(auditId: string, businessName: string, d: ReportDocument, evidenceRows: { collector: string }[]): ReportEvaluation {
+export function evaluateReport(auditId: string, businessName: string, d: ReportDocument, evidenceRows: { collector: string; source_url?: string | null }[]): ReportEvaluation {
   const collectors = [...new Set(evidenceRows.map((e) => e.collector))];
   const items = evidenceRows.length;
-  // Breadth matters most: 6 distinct collectors and 20 items is a full pass.
-  const evidenceScore = Math.min(1, collectors.length / 6) * 0.7 + Math.min(1, items / 20) * 0.3;
+  // Independently sourced observations: a row with its own public source URL.
+  // Row count alone is gameable; a claim you can check at its source is not.
+  const sourced = evidenceRows.filter((e) => typeof e.source_url === "string" && /^https?:\/\//.test(e.source_url)).length;
+  // Breadth matters most: 6 distinct collectors and 20 independently sourced
+  // items is a full pass. Unsourced rows still count a little (they are real
+  // measurements) but can never reach the top of this dimension alone.
+  const evidenceScore = Math.min(1, collectors.length / 6) * 0.6 + Math.min(1, sourced / 20) * 0.3 + Math.min(1, items / 20) * 0.1;
 
   const problems: string[] = [];
   if (!(d.limitations?.length > 0)) problems.push("no limitations disclosed");
@@ -76,7 +81,7 @@ export function evaluateReport(auditId: string, businessName: string, d: ReportD
     auditId,
     businessName,
     generatedAt: d.generatedAt,
-    evidence: { collectors, items, score: r2(evidenceScore) },
+    evidence: { collectors, items, sourced, score: r2(evidenceScore) },
     honesty: { score: r2(honestyScore), problems },
     specificity: { generic, total: recs.length, score: r2(specificityScore) },
     completeness: { present, missing, score: r2(completenessScore) },
@@ -108,7 +113,7 @@ async function main() {
   }
   for (const e of evals) {
     console.log(`\n${e.businessName} (${e.generatedAt.slice(0, 10)}) overall ${e.overall}`);
-    console.log(`  evidence ${e.evidence.score} · ${e.evidence.collectors.length} collectors, ${e.evidence.items} items [${e.evidence.collectors.join(", ")}]`);
+    console.log(`  evidence ${e.evidence.score} · ${e.evidence.collectors.length} collectors, ${e.evidence.items} items (${e.evidence.sourced} sourced) [${e.evidence.collectors.join(", ")}]`);
     console.log(`  honesty ${e.honesty.score}${e.honesty.problems.length ? " - " + e.honesty.problems.join("; ") : ""}`);
     console.log(`  specificity ${e.specificity.score} · ${e.specificity.generic}/${e.specificity.total} generic`);
     console.log(`  completeness ${e.completeness.score} · missing: ${e.completeness.missing.join(", ") || "none"}`);
