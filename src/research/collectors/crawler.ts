@@ -232,82 +232,91 @@ export async function crawlWebsite(startUrl: string, opts: CrawlOptions = {}): P
         })
       : null;
 
+  let inFlight = 0;
   async function worker() {
     for (;;) {
       const job = queue.shift();
-      if (!job || pages.length >= maxPages) return;
-      if (!isAllowed(robotsRaw, job.url, ua)) {
-        opts.log?.(`disallowed by robots: ${job.url}`);
-        continue;
-      }
-      let res: SafeFetchResult | null = null;
-      let rendered = false;
-      let html = "";
-      let status = 0;
-      let loadMs = 0;
-      let bytes = 0;
-      let screenshotPath: string | undefined;
-      let a11y: CrawledPage["a11y"];
+      if (!job) return;
+      // Reserve the slot before the awaits below: checking `pages.length` only
+      // after fetching let several workers overrun the page budget together.
+      if (pages.length + inFlight >= maxPages) return;
+      inFlight++;
       try {
-        res = await safeFetch(job.url, { timeoutMs, maxBytes, userAgent: ua });
-        status = res.status;
-        html = res.body;
-        loadMs = res.elapsedMs;
-        bytes = res.bytes;
-      } catch (e) {
-        errors.push(`${job.url}: ${(e as Error).message}`);
-        pages.push({
-          url: job.url, status: 0, loadMs: 0, bytes: 0, rendered: false,
-          extracted: extractPage({ url: job.url, status: 0, html: "" }),
-          error: (e as Error).message,
-        });
-        continue;
-      }
-      const isHtml = String(res.headers["content-type"] ?? "").includes("html") || html.trim().startsWith("<");
-      if (!isHtml) continue;
-
-      // Render when enabled and the page looks JS-dependent OR it is the first page.
-      const jsHeavy = html.length < 6000 || !/<\/body>/i.test(html);
-      if (renderer && (job.depth === 0 || jsHeavy)) {
+        if (!isAllowed(robotsRaw, job.url, ua)) {
+          opts.log?.(`disallowed by robots: ${job.url}`);
+          continue;
+        }
+        let res: SafeFetchResult | null = null;
+        let rendered = false;
+        let html = "";
+        let status = 0;
+        let loadMs = 0;
+        let bytes = 0;
+        let screenshotPath: string | undefined;
+        let a11y: CrawledPage["a11y"];
         try {
-          const shotIndex = pages.length;
-          screenshotPath = opts.screenshotDir ? `${opts.screenshotDir}/page-${shotIndex}.png` : undefined;
-          const r = await renderer.capture(job.url, timeoutMs, screenshotPath);
-          // Only trust rendered HTML for the same URL we fetched safely (no cross-origin swap).
-          if (r.html && r.html.length > html.length * 0.8 && r.blockedRequests.length === 0) {
-            html = r.html;
-            status = r.status || status;
-            rendered = true;
-            loadMs = r.loadMs;
-            a11y = r.a11y;
-          } else if (r.blockedRequests.length > 0) {
-            errors.push(`render ${job.url}: ${r.blockedRequests.length} request(s) blocked by SSRF guard; kept static HTML`);
-          }
+          res = await safeFetch(job.url, { timeoutMs, maxBytes, userAgent: ua });
+          status = res.status;
+          html = res.body;
+          loadMs = res.elapsedMs;
+          bytes = res.bytes;
         } catch (e) {
-          errors.push(`render ${job.url}: ${(e as Error).message}`);
+          errors.push(`${job.url}: ${(e as Error).message}`);
+          pages.push({
+            url: job.url, status: 0, loadMs: 0, bytes: 0, rendered: false,
+            extracted: extractPage({ url: job.url, status: 0, html: "" }),
+            error: (e as Error).message,
+          });
+          continue;
         }
-      }
+        const isHtml = String(res.headers["content-type"] ?? "").includes("html") || html.trim().startsWith("<");
+        if (!isHtml) continue;
 
-      const extracted = extractPage({ url: job.url, status, html, headers: res.headers });
-      const page: CrawledPage = { url: job.url, status, loadMs, bytes, extracted, rendered, screenshotPath, a11y };
-      pages.push(page);
-      await opts.onPage?.(page);
+        // Render when enabled and the page looks JS-dependent OR it is the first page.
+        const jsHeavy = html.length < 6000 || !/<\/body>/i.test(html);
+        if (renderer && (job.depth === 0 || jsHeavy)) {
+          try {
+            const shotIndex = pages.length;
+            screenshotPath = opts.screenshotDir ? `${opts.screenshotDir}/page-${shotIndex}.png` : undefined;
+            const r = await renderer.capture(job.url, timeoutMs, screenshotPath);
+            // Only trust rendered HTML for the same URL we fetched safely (no cross-origin swap).
+            if (r.html && r.html.length > html.length * 0.8 && r.blockedRequests.length === 0) {
+              html = r.html;
+              status = r.status || status;
+              rendered = true;
+              loadMs = r.loadMs;
+              a11y = r.a11y;
+            } else if (r.blockedRequests.length > 0) {
+              errors.push(`render ${job.url}: ${r.blockedRequests.length} request(s) blocked by SSRF guard; kept static HTML`);
+            }
+          } catch (e) {
+            errors.push(`render ${job.url}: ${(e as Error).message}`);
+          }
+        }
 
-      // enqueue internal links (same site, bounded depth/budget)
-      for (const link of extracted.links.internal) {
-        const norm = normalizeUrl(link);
-        if (!norm || seen.has(norm)) continue;
-        if (new URL(norm).origin !== origin) continue;
-        seen.add(norm);
-        queue.push({ url: norm, depth: job.depth + 1 });
-      }
-      if (job.depth === 0 && sitemap.found) {
-        for (const s of sitemap.urls.slice(0, maxPages * 2)) {
-          const norm = normalizeUrl(s);
-          if (!norm || seen.has(norm) || new URL(norm).origin !== origin) continue;
+        const extracted = extractPage({ url: job.url, status, html, headers: res.headers });
+        const page: CrawledPage = { url: job.url, status, loadMs, bytes, extracted, rendered, screenshotPath, a11y };
+        pages.push(page);
+        await opts.onPage?.(page);
+
+        // enqueue internal links (same site, bounded depth/budget)
+        for (const link of extracted.links.internal) {
+          const norm = normalizeUrl(link);
+          if (!norm || seen.has(norm)) continue;
+          if (new URL(norm).origin !== origin) continue;
           seen.add(norm);
-          queue.push({ url: norm, depth: 1 });
+          queue.push({ url: norm, depth: job.depth + 1 });
         }
+        if (job.depth === 0 && sitemap.found) {
+          for (const s of sitemap.urls.slice(0, maxPages * 2)) {
+            const norm = normalizeUrl(s);
+            if (!norm || seen.has(norm) || new URL(norm).origin !== origin) continue;
+            seen.add(norm);
+            queue.push({ url: norm, depth: 1 });
+          }
+        }
+      } finally {
+        inFlight--;
       }
     }
   }

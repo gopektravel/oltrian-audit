@@ -169,9 +169,12 @@ export class Coordinator {
 async function main() {
   const db = await openDb();
   const coord = new Coordinator({ db });
+  // A signal can arrive more than once (or after the loop already closed the
+  // store): close exactly once, and never let a double close crash shutdown.
+  let closing: Promise<void> | null = null;
   const shutdown = () => {
     coord.stop();
-    void db.close();
+    closing ??= db.close().catch(() => undefined);
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
