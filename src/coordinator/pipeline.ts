@@ -19,6 +19,7 @@ import { answersToFinancialInputs, generateQuestions } from "../research/questio
 import { makeEvidence } from "../research/evidence";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
+import { domainIntel } from "../research/collectors/domain";
 import { analyzeMessaging, messagingEvidenceFrom } from "../research/messaging";
 import { researchSocial, socialSourcesFrom } from "../research/social";
 import { checkNapConsistency } from "../research/nap";
@@ -106,7 +107,13 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
     ...bi,
     identity: { ...built.identity, ...bi.identity, name: bi.identity.name },
     website: built.website,
-    social: built.social,
+    // research_places already merged and HTTP-checked social presence from
+    // three sources. The crawl list is unverified (a link merely exists), so
+    // only add platforms nothing has recorded yet instead of overwriting.
+    social: [
+      ...(bi.social ?? []),
+      ...(built.social ?? []).filter((s) => !(bi.social ?? []).some((existing) => existing.platform === s.platform)),
+    ],
     coverage: {
       modules: { ...(bi.coverage?.modules ?? {}), website: crawl.reachable ? "done" : "failed" },
       score: crawl.reachable ? 0.35 : 0.1,
@@ -120,9 +127,27 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
     text: home?.textContent,
     phones: home ? [...home.links.tel, ...home.contactPoints.filter((c) => c.kind === "phone").map((c) => c.value)] : [],
   });
+  // Free DNS/RDAP intelligence: domain registration age (trust), MX and
+  // SPF/DMARC (can the business's own email actually deliver?).
+  const domain = await domainIntel(crawl.finalUrl ?? websiteUrl).catch(() => null);
   const ev = [
     makeEvidence({ collector: "crawler", kind: "measurement", claim: `Website crawled: ${crawl.pages.length} pages, reachable=${crawl.reachable}`, value: { pages: crawl.pages.map((p) => ({ url: p.url, status: p.status, ms: p.loadMs })) }, sourceUrl: audit.website_url ?? undefined }),
     makeEvidence({ collector: "structured-data", kind: "measurement", claim: `Structured data: ${sd.types.length ? sd.types.join(", ") : "none"} - ${sd.issues.length} issue(s), score ${Math.round(sd.score * 100)}/100`, value: { types: sd.types, issues: sd.issues, hasLocalBusiness: sd.hasLocalBusiness, score: sd.score }, sourceUrl: websiteUrl }),
+    ...(domain && domain.status === "done"
+      ? [
+          makeEvidence({
+            collector: "domain",
+            kind: "measurement",
+            claim: [
+              `Domain ${domain.domain}`,
+              domain.registration?.created ? `registered ${domain.registration.created.slice(0, 10)}${domain.registration.registrar ? ` (${domain.registration.registrar})` : ""}` : "registration date not published",
+              `email: ${domain.emailAuth?.hasMx ? "MX configured" : "no MX"}, SPF ${domain.emailAuth?.spf ? "yes" : "no"}, DMARC ${domain.emailAuth?.dmarc ? "yes" : "no"}`,
+            ].join("; "),
+            value: { domain: domain.domain, registration: domain.registration, emailAuth: domain.emailAuth, records: domain.records.length },
+            sourceUrl: websiteUrl,
+          }),
+        ]
+      : []),
     ...(a11y.length
       ? [makeEvidence({ collector: "axe", kind: "measurement", claim: `Accessibility: ${a11y.length} WCAG violation type(s) - ${a11y.map((v) => `${v.id} (${v.nodes})`).slice(0, 6).join(", ")}`, value: { violations: a11y }, sourceUrl: websiteUrl })]
       : []),
