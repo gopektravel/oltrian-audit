@@ -47,3 +47,11 @@ sources active): 0.96 with no missing sections. Weakest areas: older reports lac
 market/social/AI-visibility sections and carry thin evidence (2-3 collectors), so
 research coverage - not recommendation quality - is the current bottleneck
 (specificity is 1.0 with 0 generic recommendations across all reports).
+
+Re-measured 2026-12-20 (5 stored reports, after the report-quality and research fixes): **average 0.93**.
+The three real Australian audits scored 0.96 (Plumb Well Solutions, plumbing), 0.96
+(Nundah Family Dentists, dental) and 0.86 (CUSTOM Electrics, electrical); the lowest one
+has no OSM-derived market section because Overpass had no nearby businesses for it.
+Every report still scores specificity 1.0 (0 generic recommendations). The remaining
+bottleneck is evidence volume per audit (7-9 evidence rows) - the free-model research
+budget and the missing Places/search keys, not recommendation quality.
