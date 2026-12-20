@@ -63,7 +63,10 @@ export default async function AuditOverviewPage({ params }: { params: Promise<{ 
                     )}
                     {st === "failed" && stageInfo[s]?.error && <span className="block text-[11px] text-rust">{stageInfo[s].error!.slice(0, 140)}</span>}
                   </span>
-                  <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-muted">{st}</span>
+                  <span className="ml-auto font-mono text-[10px] uppercase tracking-wider text-muted">
+                    {stageInfo[s]?.durationMs !== undefined ? `${Math.round(stageInfo[s].durationMs! / 1000)}s · ` : ""}
+                    {st}
+                  </span>
                 </li>
               );
             })}

@@ -384,12 +384,25 @@ export class AuditRepository {
   }
 
   /** Latest stats per stage - shown in the UI so skipped stages explain why. */
-  async stageDetails(auditId: string): Promise<Record<string, { status: string; stats: Record<string, unknown>; error?: string | null }>> {
-    const rows = await this.db.many<{ stage: string; status: string; stats: Record<string, unknown>; error: string | null }>(
-      `select distinct on (stage) stage, status, stats, error from audit_stage_runs where audit_id = $1 order by stage, attempt desc`,
+  async stageDetails(auditId: string): Promise<Record<string, { status: string; stats: Record<string, unknown>; error?: string | null; durationMs?: number }>> {
+    const rows = await this.db.many<{ stage: string; status: string; stats: Record<string, unknown>; error: string | null; duration_ms: number | null }>(
+      `select distinct on (stage) stage, status, stats, error,
+         extract(epoch from (finished_at - started_at)) * 1000 as duration_ms
+       from audit_stage_runs where audit_id = $1 order by stage, attempt desc`,
       [auditId],
     );
-    return Object.fromEntries(rows.map((r) => [r.stage, { status: r.status, stats: r.stats ?? {}, error: r.error }]));
+    return Object.fromEntries(
+      rows.map((r) => [
+        r.stage,
+        {
+          status: r.status,
+          stats: r.stats ?? {},
+          error: r.error,
+          // Wall time of the latest attempt; null while it is still running.
+          durationMs: r.duration_ms === null ? undefined : Math.round(Number(r.duration_ms)),
+        },
+      ]),
+    );
   }
 
   /** Whether a stage already completed successfully (for resume). */
