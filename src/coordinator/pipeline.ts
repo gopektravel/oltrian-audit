@@ -395,9 +395,14 @@ async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutc
     {
       name: audit.business_name,
       category: bi.identity.industry?.value,
-      lighthouse: undefined,
+      // The prospect's own measurements, from the same crawler the
+      // competitors go through, so each comparison row is like-for-like.
+      // Lighthouse is disabled here for both sides.
+      a11yViolations: bi.website?.accessibility?.violations,
       hasBooking: home?.forms?.hasBooking,
-      pagesCrawled: undefined,
+      hasContactForm: home?.forms?.hasContactForm,
+      hasStructuredData: bi.website?.structuredData?.types.some((t) => /LocalBusiness|Dentist|Plumber|Electrician|Organization|ProfessionalService/i.test(t)),
+      pagesCrawled: home?.pagesCrawled,
     } as never,
     candidates,
     { lighthouse: false, log: ctx.log },
