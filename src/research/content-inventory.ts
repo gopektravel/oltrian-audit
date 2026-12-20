@@ -36,8 +36,11 @@ const KIND_PATTERNS: [PageKind, RegExp][] = [
 export function pageKind(page: CrawledPage): PageKind {
   const x = page.extracted;
   const hay = [page.url.replace(/https?:\/\/[^/]+/, ""), x?.title ?? "", ...(x?.h1 ?? [])].join(" ");
-  if (x?.forms.hasBooking) return "booking";
+  // A booking form is a signal, not a verdict: a service page with a booking
+  // widget is still a service page. Only an otherwise unclassified page with
+  // a booking form is a booking page.
   for (const [kind, re] of KIND_PATTERNS) if (re.test(hay)) return kind;
+  if (x?.forms.hasBooking) return "booking";
   return "other";
 }
 

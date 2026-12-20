@@ -51,6 +51,8 @@ describe("content inventory", () => {
     expect(pageKind(pages[4]!)).toBe("contact");
     expect(pageKind(pages[5]!)).toBe("blog");
     expect(pageKind(page("https://acme.example/book", "Book", { forms: { count: 1, hasContactForm: false, hasBooking: true, hasNewsletter: false, actions: [] } }))).toBe("booking");
+    // A booking widget does not turn a service page into a booking page.
+    expect(pageKind(page("https://acme.example/services/hot-water", "Hot water repairs", { forms: { count: 1, hasContactForm: false, hasBooking: true, hasNewsletter: false, actions: [] } }))).toBe("service");
   });
 
   it("builds a deduplicated inventory with distinct services", () => {
