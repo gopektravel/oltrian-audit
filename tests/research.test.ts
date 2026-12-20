@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { convert, parseEcbXml } from "../src/research/collectors/ecb";
 import { domainIntel } from "../src/research/collectors/domain";
 import { matchFingerprints, FINGERPRINTS } from "../src/research/extract/fingerprints";
-import { haversine, osmTagsFor, researchGeo } from "../src/research/collectors/osm";
+import { haversine, osmTagsFor, researchGeo, sameTrade, competitorsFromPlaces } from "../src/research/collectors/osm";
 import { selectBestPlace } from "../src/research/collectors/places";
 import { parseMapsPlace, resolveMapsLink } from "../src/research/collectors/maps-link";
 import { validateStructuredData } from "../src/research/extract/structured-data";
@@ -93,6 +93,26 @@ describe("OSM helpers", () => {
     const d = haversine(51.05, 3.72, 50.85, 4.35);
     expect(d).toBeGreaterThan(45_000);
     expect(d).toBeLessThan(55_000);
+  });
+  it("never frames a different trade as a competitor", () => {
+    // The real plumber audit surveyed Bunnings (hardware retail) as "competitors".
+    expect(sameTrade("Plumbing", "doityourself")).toBe(false);
+    expect(sameTrade("Plumbing", "plumber")).toBe(true);
+    expect(sameTrade("Dental clinic", "dentist")).toBe(true);
+    expect(sameTrade("Dental clinic", "pharmacy")).toBe(false);
+    // Unknown on either side stays inclusive instead of dropping everyone.
+    expect(sameTrade(undefined, "plumber")).toBe(true);
+    expect(sameTrade("Plumbing", undefined)).toBe(true);
+    const competitors = competitorsFromPlaces(
+      [
+        { name: "Bunnings Warehouse", category: "doityourself", website: "https://bunnings.com.au", distanceMeters: 300 },
+        { name: "McKay Plumbing", category: "plumber", website: "https://mckay.example", distanceMeters: 900 },
+      ],
+      "Plumb Well Solutions",
+      6,
+      "Plumbing",
+    );
+    expect(competitors.map((c) => c.name)).toEqual(["McKay Plumbing"]);
   });
 });
 

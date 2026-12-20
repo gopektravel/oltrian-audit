@@ -43,7 +43,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
               ["Profit potential / month", base ? formatMoney(report.headline.profitMonthly, cur) : "-"],
               ["Hours freed / month", `${Math.round(report.headline.hoursMonthly)}`],
               ["Opportunities", `${report.headline.opportunityCount}`],
-              ["Readiness score", report.headline.readinessScore !== undefined ? `${report.headline.readinessScore}/100` : "-"],
+              ["Specialist readiness", report.headline.readinessScore !== undefined ? `${report.headline.readinessScore}/100` : "-"],
             ].map(([k, v]) => (
               <div key={k} className="bg-paper px-5 py-5">
                 <dt className="eyebrow">{k}</dt>

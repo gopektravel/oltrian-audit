@@ -50,7 +50,7 @@ export function GuidedPresentation({ report }: { report: CustomerReport }) {
           <Stat label="Estimated monthly contribution" value={money(h?.profitMonthly, currency)} />
           <Stat label="Time recoverable per month" value={h ? `${Math.round(h.hoursMonthly)} hours` : "unknown"} />
           <Stat label="Priority opportunities" value={h ? String(h.opportunityCount) : String(report.opportunities.length)} />
-          {h?.readinessScore !== undefined && <Stat label="Digital readiness" value={`${h.readinessScore}/100`} />}
+          {h?.readinessScore !== undefined && <Stat label="Specialist readiness" value={`${h.readinessScore}/100`} />}
         </div>
       ),
     });

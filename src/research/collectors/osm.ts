@@ -62,6 +62,24 @@ export function osmTagsFor(industry: string | undefined): string[] {
   return ["office=company", "shop=yes"];
 }
 
+/**
+ * Whether a nearby OSM category plausibly belongs to the same trade.
+ *
+ * The trade tags above are a coarse net (a plumber query also returns
+ * DIY shops), and generic categories - or a missing industry - match
+ * everything. Comparing a plumber with a hardware megastore produces
+ * nonsense "competitors are ahead" claims, so only businesses sharing the
+ * prospect's trade words survive. Unknown on either side stays inclusive.
+ */
+export function sameTrade(prospectIndustry: string | undefined, placeCategory: string | undefined): boolean {
+  if (!prospectIndustry || !placeCategory) return true;
+  const words = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4).map((w) => w.slice(0, 4));
+  const a = words(prospectIndustry);
+  if (!a.length) return true;
+  const b = words(placeCategory);
+  return a.some((w) => b.includes(w));
+}
+
 const OVERPASS_ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 
 /** Query nearby businesses of the mapped categories within ~8 km. One request per audit. */
@@ -150,10 +168,13 @@ export function haversine(lat1: number, lon1: number, lat2: number, lon2: number
 }
 
 /** Derive competitor summaries from nearby OSM businesses (nearest, with a website first). */
-export function competitorsFromPlaces(places: GeoPlace[], businessName: string, max = 6): CompetitorSummary[] {
+export function competitorsFromPlaces(places: GeoPlace[], businessName: string, max = 6, industry?: string): CompetitorSummary[] {
   const own = businessName.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
   return places
     .filter((p) => p.name.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim() !== own)
+    // Same trade only: a hardware store is a supplier, not a competitor, and
+    // comparing a plumber with it produces false "competitor ahead" claims.
+    .filter((p) => sameTrade(industry, p.category))
     .sort((a, b) => (b.website ? 1 : 0) - (a.website ? 1 : 0) || (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0))
     .slice(0, max)
     .map((p) => ({
@@ -182,7 +203,7 @@ export async function researchGeo(businessName: string, location: string | undef
       : ((await geocode(`${businessName}, ${location}`, opts)) ?? (await sleep(1100).then(() => geocode(location!, opts))));
     if (!loc) return { status: "unavailable", reason: `could not geocode ${location}` };
     const places = await nearbyBusinesses(loc.lat, loc.lon, industry, opts);
-    return { status: "done", location: loc, nearby: places.slice(0, 40), competitors: competitorsFromPlaces(places, businessName) };
+    return { status: "done", location: loc, nearby: places.slice(0, 40), competitors: competitorsFromPlaces(places, businessName, 6, industry) };
   } catch (e) {
     return { status: "failed", reason: (e as Error).message };
   }
