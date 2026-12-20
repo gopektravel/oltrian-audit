@@ -18,6 +18,7 @@ import { runLighthouse } from "../research/collectors/lighthouse";
 import { answersToFinancialInputs, generateQuestions } from "../research/questions";
 import { makeEvidence } from "../research/evidence";
 import { pageEvidence } from "../research/evidence-pages";
+import { contentInventory, inventoryClaim } from "../research/content-inventory";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
 import { domainIntel } from "../research/collectors/domain";
@@ -137,6 +138,10 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
   // Keep the measured values for later stages: the competitor comparison must
   // judge the prospect with the same extraction as the competitors (no second crawl).
   const a11yNodes = a11y.reduce((n, v) => n + v.nodes, 0);
+  // What the pages actually cover (services, pricing, contact, blog): the
+  // basis for offer and positioning work without a paid search API.
+  const inventory = contentInventory(crawl.pages);
+  await repo.saveStagePayload(audit.id, "content-inventory", inventory as unknown as Record<string, unknown>);
   await repo.saveStagePayload(audit.id, "prospect-measures", {
     a11yViolations: a11yNodes,
     hasBooking: home?.forms.hasBooking,
@@ -148,6 +153,7 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
   const domain = await domainIntel(crawl.finalUrl ?? websiteUrl).catch(() => null);
   const ev = [
     makeEvidence({ collector: "crawler", kind: "measurement", claim: `Website crawled: ${crawl.pages.length} pages, reachable=${crawl.reachable}`, value: { pages: crawl.pages.map((p) => ({ url: p.url, status: p.status, ms: p.loadMs })) }, sourceUrl: audit.website_url ?? undefined }),
+    makeEvidence({ collector: "content-inventory", kind: "measurement", claim: inventoryClaim(inventory), value: inventory as unknown as Record<string, unknown>, sourceUrl: websiteUrl }),
     makeEvidence({ collector: "structured-data", kind: "measurement", claim: `Structured data: ${sd.types.length ? sd.types.join(", ") : "none"} - ${sd.issues.length} issue(s), score ${Math.round(sd.score * 100)}/100`, value: { types: sd.types, issues: sd.issues, hasLocalBusiness: sd.hasLocalBusiness, score: sd.score }, sourceUrl: websiteUrl }),
     ...(domain && domain.status === "done"
       ? [
