@@ -284,7 +284,7 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
         {/* 5b Proposed messaging (before/after) - labelled as proposals */}
         {report.messaging && report.messaging.rewrites.length > 0 && (
           <section id="messaging" className="scroll-mt-20">
-            <SectionHead n={7} title="Proposed messaging" sub="Before and after for the actual wording on your site. These are proposals, not changes we made." />
+            <SectionHead n="5b" title="Proposed messaging" sub="Before and after for the actual wording on your site. These are proposals, not changes we made." />
             <div className="mt-4 space-y-3">
               {report.messaging.rewrites.filter((r) => r.proposed.trim().length > 0).map((r, i) => (
                 <Card key={i} className="overflow-hidden">
@@ -548,11 +548,11 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
   );
 }
 
-function SectionHead({ n, title, sub }: { n: number; title: string; sub?: string }) {
+function SectionHead({ n, title, sub }: { n: number | string; title: string; sub?: string }) {
   return (
     <div>
       <div className="flex items-baseline gap-3">
-        <span className="font-mono text-[11px] text-leaf-ink">{String(n).padStart(2, "0")}</span>
+        <span className="font-mono text-[11px] text-leaf-ink">{typeof n === "number" ? String(n).padStart(2, "0") : n}</span>
         <h2 className="display text-[24px] leading-tight text-forest md:text-[30px]">{title}</h2>
       </div>
       {sub && <p className="mt-2 max-w-2xl pl-8 text-[13.5px] leading-relaxed text-muted">{sub}</p>}
