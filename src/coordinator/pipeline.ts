@@ -19,6 +19,7 @@ import { answersToFinancialInputs, generateQuestions } from "../research/questio
 import { makeEvidence } from "../research/evidence";
 import { pageEvidence, researchSatisfied, nextResearchGap } from "../research/evidence-pages";
 import { contentInventory, inventoryClaim } from "../research/content-inventory";
+import { reviewClaim, reviewSignalsFromPages } from "../research/reviews";
 import { defaultJourneys, runCustomerJourneys } from "../research/journeys";
 import { researchCompetitors } from "../research/collectors/competitors";
 import { domainIntel } from "../research/collectors/domain";
@@ -185,10 +186,21 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
   // Free DNS/RDAP intelligence: domain registration age (trust), MX and
   // SPF/DMARC (can the business's own email actually deliver?).
   const domain = await domainIntel(crawl.finalUrl ?? websiteUrl).catch(() => null);
+  // Review signals from the pages already crawled: declared ratings and
+  // review widgets, labelled self-reported - no paid Places key needed.
+  const reviewSignals = reviewSignalsFromPages(crawl.pages);
+  const reviewSummary = reviewClaim(reviewSignals);
+  merged.reviews = [
+    ...(merged.reviews ?? []),
+    ...reviewSignals.filter((s) => s.rating !== undefined).map((s) => ({ platform: s.platform, rating: s.rating, count: s.count, source: s.source })),
+  ];
   const ev = [
     makeEvidence({ collector: "crawler", kind: "measurement", claim: `Website crawled: ${crawl.pages.length} pages, reachable=${crawl.reachable}`, value: { pages: crawl.pages.map((p) => ({ url: p.url, status: p.status, ms: p.loadMs })) }, sourceUrl: audit.website_url ?? undefined }),
     makeEvidence({ collector: "content-inventory", kind: "measurement", claim: inventoryClaim(inventory), value: inventory as unknown as Record<string, unknown>, sourceUrl: websiteUrl }),
     makeEvidence({ collector: "structured-data", kind: "measurement", claim: `Structured data: ${sd.types.length ? sd.types.join(", ") : "none"} - ${sd.issues.length} issue(s), score ${Math.round(sd.score * 100)}/100`, value: { types: sd.types, issues: sd.issues, hasLocalBusiness: sd.hasLocalBusiness, score: sd.score }, sourceUrl: websiteUrl }),
+    ...(reviewSummary
+      ? [makeEvidence({ collector: "reviews", kind: "social", claim: reviewSummary, value: { signals: reviewSignals }, sourceUrl: websiteUrl })]
+      : []),
     ...(domain && domain.status === "done"
       ? [
           makeEvidence({
