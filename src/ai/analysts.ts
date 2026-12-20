@@ -326,7 +326,7 @@ export async function runReview(
   assessments: SpecialistAssessment[],
   synthesis: Synthesis,
   round = 1,
-  opts: { model?: string } = {},
+  opts: { model?: string; timeoutMs?: number } = {},
 ): Promise<{ review: Review; usage: AiUsage }> {
   const { data, usage } = await completeStructured(
     provider,
@@ -341,6 +341,7 @@ export async function runReview(
         },
       ],
       model: opts.model,
+      timeoutMs: opts.timeoutMs ?? Number(process.env.AI_TIMEOUT_REVIEW_MS ?? process.env.AI_TIMEOUT_MS ?? 240_000),
       stage: `review-${round}`,
     },
     { schema: reviewSchema, maxAttempts: 2 },
