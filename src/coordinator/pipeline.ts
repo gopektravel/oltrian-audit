@@ -139,9 +139,12 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
   // judge the prospect with the same extraction as the competitors (no second crawl).
   const a11yNodes = a11y.reduce((n, v) => n + v.nodes, 0);
   // What the pages actually cover (services, pricing, contact, blog): the
-  // basis for offer and positioning work without a paid search API.
+  // basis for offer and positioning work without a paid search API. It is
+  // stored on the BI record so the specialists' dossier carries it.
   const inventory = contentInventory(crawl.pages);
+  merged.contentInventory = inventory;
   await repo.saveStagePayload(audit.id, "content-inventory", inventory as unknown as Record<string, unknown>);
+  await repo.saveBi(audit.id, merged, "research_website", merged.coverage?.score ?? 0);
   await repo.saveStagePayload(audit.id, "prospect-measures", {
     a11yViolations: a11yNodes,
     hasBooking: home?.forms.hasBooking,

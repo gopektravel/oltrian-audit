@@ -247,6 +247,15 @@ export interface BusinessIntelligence {
   coverage?: { modules: Record<string, "done" | "partial" | "failed" | "skipped">; score: number };
   /** Measured competitor comparison (same pipeline as the prospect). */
   competitorComparison?: CompetitorComparison;
+  /** What the crawled pages cover (services, pricing, blog), measured. */
+  contentInventory?: {
+    pages: { url: string; title?: string; kind: string; words: number }[];
+    counts: Record<string, number>;
+    services: string[];
+    hasPricing: boolean;
+    hasBlog: boolean;
+    words: number;
+  };
   notes?: string[];
 }
 

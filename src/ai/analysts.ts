@@ -190,7 +190,7 @@ export function dossierForPrompt(bi: BusinessIntelligence): string {
       : null,
     // What the crawled pages cover: lets the specialists talk about the
     // offer and positioning from measured pages, not guesses.
-    contentInventory: (bi as BusinessIntelligence & { contentInventory?: unknown }).contentInventory,
+    contentInventory: bi.contentInventory,
   };
   return JSON.stringify(compact, null, 1).slice(0, 60_000);
 }
