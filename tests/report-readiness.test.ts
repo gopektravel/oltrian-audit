@@ -110,6 +110,19 @@ describe("buildReport headline readiness", () => {
       expect(doc.headline?.readinessScore).toBeUndefined();
     }
   });
+
+  it("exposes per-area readiness only for completed, scored specialists", () => {
+    // A failed specialist must not show a score in its area; a missing one is null.
+    const doc = buildReport(
+      argsWith([
+        assessment("web", { score: 60 }),
+        assessment("spark", { status: "failed", score: undefined }),
+        assessment("echo", { score: 90 }),
+        assessment("ollie", { score: 70 }),
+      ]),
+    );
+    expect(doc.digitalReadiness).toEqual({ website: 60, visibility: null, communication: 90, automation: 70 });
+  });
 });
 
 describe("evaluateReport specialist completeness", () => {

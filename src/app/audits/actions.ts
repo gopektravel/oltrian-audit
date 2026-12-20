@@ -6,6 +6,7 @@ import { requireOperator } from "@/lib/auth";
 import { getRepo } from "@/lib/server";
 import { generateQuestions } from "@/research/questions";
 import { resolveMapsLink } from "@/research/collectors/maps-link";
+import { reviewAllowsSharing, type Review } from "@/ai/analysts";
 import type { BusinessIntelligence } from "@/domain/types";
 
 export interface CreateAuditState {
@@ -191,6 +192,10 @@ export async function createShareAction(auditId: string, formData: FormData): Pr
   const repo = await getRepo();
   const report = await repo.getReport(auditId);
   if (!report?.approved_at) throw new Error("approve the report before sharing it");
+  // The review gate is server-side too: a blocking objection must stop the
+  // share even when the request is crafted instead of clicked in the UI.
+  const review = (await repo.getStagePayload(auditId, "review")) as Review | null;
+  if (review && !reviewAllowsSharing(review)) throw new Error("the independent review has blocking objections; resolve them before sharing");
   const { newShareToken } = await import("@/lib/share");
   const { token, hash } = newShareToken();
   const days = Number(formData.get("expiresDays") ?? 0);

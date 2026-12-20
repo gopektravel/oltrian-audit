@@ -40,7 +40,7 @@ async function fakeDevServer(cwd: string, env: NodeJS.ProcessEnv, args: string[]
     try {
       const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
       const cwdMatches = existsSync(`/proc/${pid}/environ`);
-      const looksLikeHolder = args.includes("dev") || cmd.includes("src/coordinator/index.ts");
+      const looksLikeHolder = args.includes("dev") || /src\/coordinator\/(worker|index)\.ts/.test(cmd);
       if (looksLikeHolder && cwdMatches) return pid;
     } catch {
       // process still starting
@@ -137,10 +137,11 @@ describe.skipIf(process.platform !== "linux")("script DB guard", () => {
   it("also blocks on a standalone coordinator holding the same directory", async () => {
     const serverCwd = tempDir();
     const shared = path.join(serverCwd, "db");
+    // The real entry point is src/coordinator/worker.ts (npm run coordinator).
     const pid = await fakeDevServer(
       serverCwd,
       envWith({ AUDIT_DB: "pglite", AUDIT_PGLITE_DIR: shared }),
-      ["src/coordinator/index.ts"],
+      ["src/coordinator/worker.ts"],
     );
 
     expect(blockingDevServerPids(envWith({ AUDIT_PGLITE_DIR: shared }), serverCwd)).toEqual([pid]);

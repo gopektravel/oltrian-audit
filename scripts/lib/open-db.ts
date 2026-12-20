@@ -56,8 +56,9 @@ export function devServerDirs(procRoot = "/proc"): { pid: number; dir: string }[
     try {
       const cmd = readFileSync(`${procRoot}/${entry}/cmdline`, "utf8").replace(/\0/g, " ");
       const isDevServer = /next dev/.test(cmd) && /node/.test(cmd);
-      // The standalone coordinator holds the same on-disk PGlite dir.
-      const isCoordinator = /src\/coordinator\/index\.ts/.test(cmd);
+      // The standalone coordinator holds the same on-disk PGlite dir. It is
+      // started from src/coordinator/worker.ts (npm run coordinator).
+      const isCoordinator = /src\/coordinator\/(worker|index)\.ts/.test(cmd);
       if ((!isDevServer && !isCoordinator) || !/node/.test(cmd)) continue;
       const cwd = readlinkSync(`${procRoot}/${entry}/cwd`);
       const env = parseEnviron(readFileSync(`${procRoot}/${entry}/environ`, "utf8"));

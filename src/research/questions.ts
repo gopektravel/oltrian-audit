@@ -168,6 +168,15 @@ export function answersToFinancialInputs(answers: Record<string, unknown>, curre
     if (Number.isFinite(n)) out[fk] = n;
   }
   const pct = (v: unknown): number | undefined => {
+    if (typeof v === "string") {
+      // "4/10" or "4 out of 10" is a fraction of ten, not the number 4.1.
+      const fraction = v.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:\/|out of)\s*(\d+(?:[.,]\d+)?)\s*$/i);
+      if (fraction) {
+        const num = Number(fraction[1].replace(",", "."));
+        const den = Number(fraction[2].replace(",", "."));
+        if (Number.isFinite(num) && Number.isFinite(den) && den > 0) return Math.min(1, num / den);
+      }
+    }
     const cleaned = typeof v === "string" ? v.replace(/[^\d.,-]/g, "").replace(",", ".") : v;
     const n = typeof v === "number" ? v : cleaned === "" || cleaned === undefined || cleaned === null ? NaN : Number(cleaned);
     if (!Number.isFinite(n)) return undefined;

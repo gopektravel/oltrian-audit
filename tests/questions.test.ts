@@ -57,6 +57,13 @@ describe("answers to financial inputs", () => {
     expect(out.currentConversionRate).toBeCloseTo(0.02);
   });
 
+  it("reads a fraction answer as a fraction, not a mangled number", () => {
+    // "4/10" used to strip to "4.10" -> 4.1 -> clamped later to 100%.
+    expect(answersToFinancialInputs({ close_rate: "4/10" }, "EUR").closeRate).toBeCloseTo(0.4);
+    expect(answersToFinancialInputs({ close_rate: "4 out of 10" }, "EUR").closeRate).toBeCloseTo(0.4);
+    expect(answersToFinancialInputs({ close_rate: "7 / 10" }, "EUR").closeRate).toBeCloseTo(0.7);
+  });
+
   it("turns admin hours into an aggregate task", () => {
     const out = answersToFinancialInputs({ admin_hours_weekly: 10, hourly_labor_cost: 40, biggest_manual_task: "Invoicing" }, "EUR");
     const tasks = out.adminTasks as { name: string; frequencyPerMonth: number; hourlyCost: number }[];

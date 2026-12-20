@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "coordinator": "tsx src/coordinator/index.ts",
+    "coordinator": "tsx src/coordinator/worker.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed-demo.ts",
     "research:demo": "tsx scripts/research-demo.ts"
