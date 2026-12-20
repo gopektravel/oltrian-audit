@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb } from "../src/lib/db";
 import type { Db } from "../src/lib/db/driver";
 import { AuditRepository } from "../src/lib/db/repository";
+import { SqlDb } from "../src/lib/db/driver";
 import { migrate } from "../scripts/lib/migrate";
 
 let db: Db;
@@ -144,14 +145,48 @@ describe("re-audit lineage", () => {
 });
 
 describe("job claiming", () => {
+  it("never hands the same job to two concurrent claimers (Postgres path)", async () => {
+    // PGlite serialises transactions on one connection, so a race cannot be
+    // shown there. A Postgres-style driver reserves a connection per
+    // transaction, so two claimers really interleave: without the conditional
+    // update both read the same queued row and run one audit twice.
+    const rows: { id: string; status: string; locked_by: string | null }[] = [{ id: "job-1", status: "queued", locked_by: null }];
+    let tail: Promise<unknown> = Promise.resolve();
+    const raw = {
+      query: async (sql: string, params: unknown[] = []) => {
+        if (/^\s*update audit_jobs/i.test(sql) && /locked_at < now\(\)/i.test(sql)) return { rows: [] };
+        const m = sql.match(/where id = \$1 and status = 'queued' returning \*/i);
+        if (m) {
+          const row = rows.find((r) => r.id === params[0] && r.status === "queued");
+          if (row) Object.assign(row, { status: "running", locked_by: params[1] as string });
+          return { rows: row ? [{ ...row }] : [] };
+        }
+        if (/^\s*select \* from audit_jobs where status = 'queued'/i.test(sql)) {
+          const row = rows.find((r) => r.status === "queued");
+          return { rows: row ? [{ ...row }] : [] };
+        }
+        return { rows: [] };
+      },
+      begin: async <T>(fn: (tx: { query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> }) => Promise<T>): Promise<T> => {
+        const run = tail.then(() => fn({ query: raw.query }));
+        tail = run.catch(() => undefined);
+        return run;
+      },
+    };
+    const pgDb = new SqlDb("postgres", raw);
+    const pgRepo = new AuditRepository(pgDb);
+    const [a, b] = await Promise.all([pgRepo.claimJob("worker-a", 30), pgRepo.claimJob("worker-b", 30)]);
+    expect([a, b].filter((j) => j !== null)).toHaveLength(1);
+  });
+
   it("never hands the same job to two concurrent claimers", async () => {
-    // PGlite (and any driver without SKIP LOCKED) used to let both claimers
-    // read the same queued row, running one audit twice in parallel.
+    // The shared test DB may hold other queued jobs from earlier tests, so
+    // assert on THIS audit's job: it must be claimed by exactly one caller.
     const audit = await repo.createAudit({ businessName: "Double Claim Co" });
-    await repo.enqueueJob(audit.id);
+    const job = await repo.enqueueJob(audit.id);
     const [a, b] = await Promise.all([repo.claimJob("worker-a", 30), repo.claimJob("worker-b", 30)]);
-    const claimed = [a, b].filter((j) => j !== null);
-    expect(claimed).toHaveLength(1);
-    expect(claimed[0]!.locked_by).toMatch(/^worker-[ab]$/);
+    const mine = [a, b].filter((j) => j?.id === job.id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.locked_by).toMatch(/^worker-[ab]$/);
   });
 });

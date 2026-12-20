@@ -249,6 +249,19 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
                     ) : (
                       <p className="text-[13px] text-muted">No measured metric where a competitor beats you.</p>
                     )}
+                    {/* Count metrics where at least one competitor is ahead, per named business. */}
+                    {(() => {
+                      const rows = report.market!.competitorComparison!.rows.filter((r) => r.competitorAhead);
+                      const counts = new Map<string, number>();
+                      for (const r of rows) for (const c of r.competitors) if (c.value !== "not verified") counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
+                      const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+                      if (!ranked.length) return null;
+                      return (
+                        <p className="mt-2 text-[12px] text-muted">
+                          Ahead of you on {rows.length} metric(s): {ranked.map(([n, k]) => `${n} (${k})`).join(", ")}. Measured values only.
+                        </p>
+                      );
+                    })()}
                   </div>
                   <div>
                     <div className="eyebrow mb-2">Where you are ahead</div>

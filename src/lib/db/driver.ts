@@ -61,20 +61,29 @@ export class SqlDb implements Db {
     await this.raw.query(sql);
   }
 
+  private tx: Promise<unknown> = Promise.resolve();
+
   async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
     if (this.raw.begin) {
       // Real Postgres: postgres-js reserves one connection for the transaction.
       return this.raw.begin(async (tx) => fn(new SqlDb(this.dialect, tx)));
     }
-    await this.exec("begin");
-    try {
-      const result = await fn(this);
-      await this.exec("commit");
-      return result;
-    } catch (err) {
-      await this.exec("rollback");
-      throw err;
-    }
+    // One connection, no reserved tx handle (PGlite, memory): a second
+    // transaction starting mid-way would issue its BEGIN/COMMIT inside the
+    // first one and corrupt both. Serialise them on this connection.
+    const run = this.tx.then(async () => {
+      await this.exec("begin");
+      try {
+        const result = await fn(this);
+        await this.exec("commit");
+        return result;
+      } catch (err) {
+        await this.exec("rollback");
+        throw err;
+      }
+    });
+    this.tx = run.catch(() => undefined);
+    return run;
   }
 
   async close(): Promise<void> {

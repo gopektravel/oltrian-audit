@@ -391,6 +391,10 @@ async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutc
   const candidates = (bi.competitors ?? []).map((c) => ({ name: c.name, url: c.url, category: c.category, distanceKm: c.distanceKm, brand: c.brand }));
   if (!candidates.some((c) => c.url)) return { status: "skipped", stats: { reason: "no competitor websites known" } };
   const home = bi.website;
+  // Same extraction as the competitor survey uses, so each row compares the
+  // same unit on both sides (a11y node count, validated LocalBusiness data).
+  const prospectHome = await crawlWebsite(audit.website_url!, { maxPages: 1, render: false, concurrency: 1, timeoutMs: 20_000 }).catch(() => null);
+  const prospectExtracted = prospectHome?.pages[0]?.extracted;
   const comparison = await researchCompetitors(
     {
       name: audit.business_name,
@@ -398,10 +402,10 @@ async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutc
       // The prospect's own measurements, from the same crawler the
       // competitors go through, so each comparison row is like-for-like.
       // Lighthouse is disabled here for both sides.
-      a11yViolations: bi.website?.accessibility?.violations,
-      hasBooking: home?.forms?.hasBooking,
-      hasContactForm: home?.forms?.hasContactForm,
-      hasStructuredData: bi.website?.structuredData?.types.some((t) => /LocalBusiness|Dentist|Plumber|Electrician|Organization|ProfessionalService/i.test(t)),
+      a11yViolations: prospectHome?.pages[0]?.a11y?.reduce((n, v) => n + v.nodes, 0),
+      hasBooking: prospectExtracted?.forms.hasBooking,
+      hasContactForm: prospectExtracted?.forms.hasContactForm,
+      hasStructuredData: prospectExtracted ? validateStructuredData(prospectExtracted.jsonLd.raw, {}).hasLocalBusiness : undefined,
       pagesCrawled: home?.pagesCrawled,
     } as never,
     candidates,
@@ -577,7 +581,8 @@ export async function stageAssessSpecialists(ctx: Pick<PipelineContext, "audit" 
   // each one is a separate model call with no shared state, and each result
   // is persisted the moment it finishes, so a retry or restart resumes with
   // only the missing ones.
-  const limit = Math.max(1, Number(process.env.AI_CONCURRENCY ?? 2));
+  const limitRaw = Number(process.env.AI_CONCURRENCY ?? 2);
+  const limit = Number.isFinite(limitRaw) && limitRaw >= 1 ? Math.floor(limitRaw) : 2;
   const started = Date.now();
   const run = await runSpecialists({ audit, repo, ai, log: ctx.log }, todo, bi, answers, limit);
   const failed = run.failed;

@@ -25,16 +25,29 @@ export interface DomainIntel {
 
 async function resolveTxt(host: string): Promise<string[]> {
   try {
-    const chunks = await dns.resolveTxt(host);
+    const chunks = await bounded(dns.resolveTxt(host), 5_000, []);
     return chunks.map((c) => c.join(""));
   } catch {
     return [];
   }
 }
 
+/** A DNS lookup can hang on a broken resolver; the stage must never wait on it. */
+async function bounded<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  try {
+    return await Promise.race([promise.catch(() => fallback), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function resolveAny<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
-    return await fn();
+    return await bounded(fn(), 5_000, fallback);
   } catch {
     return fallback;
   }
