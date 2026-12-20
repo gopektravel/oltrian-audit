@@ -127,6 +127,15 @@ async function stageResearchWebsite(ctx: PipelineContext): Promise<StageOutcome>
     text: home?.textContent,
     phones: home ? [...home.links.tel, ...home.contactPoints.filter((c) => c.kind === "phone").map((c) => c.value)] : [],
   });
+  // Keep the measured values for later stages: the competitor comparison must
+  // judge the prospect with the same extraction as the competitors (no second crawl).
+  const a11yNodes = a11y.reduce((n, v) => n + v.nodes, 0);
+  await repo.saveStagePayload(audit.id, "prospect-measures", {
+    a11yViolations: a11yNodes,
+    hasBooking: home?.forms.hasBooking,
+    hasContactForm: home?.forms.hasContactForm,
+    hasLocalBusinessData: sd.hasLocalBusiness,
+  });
   // Free DNS/RDAP intelligence: domain registration age (trust), MX and
   // SPF/DMARC (can the business's own email actually deliver?).
   const domain = await domainIntel(crawl.finalUrl ?? websiteUrl).catch(() => null);
@@ -391,21 +400,23 @@ async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutc
   const candidates = (bi.competitors ?? []).map((c) => ({ name: c.name, url: c.url, category: c.category, distanceKm: c.distanceKm, brand: c.brand }));
   if (!candidates.some((c) => c.url)) return { status: "skipped", stats: { reason: "no competitor websites known" } };
   const home = bi.website;
-  // Same extraction as the competitor survey uses, so each row compares the
-  // same unit on both sides (a11y node count, validated LocalBusiness data).
-  const prospectHome = await crawlWebsite(audit.website_url!, { maxPages: 1, render: false, concurrency: 1, timeoutMs: 20_000 }).catch(() => null);
-  const prospectExtracted = prospectHome?.pages[0]?.extracted;
+  // The prospect's own measurements, saved by the website stage with the
+  // same extraction the competitor survey uses, so each row compares the
+  // same unit on both sides. Lighthouse is disabled here for both sides.
+  const pm = ((await repo.getStagePayload(audit.id, "prospect-measures")) ?? {}) as {
+    a11yViolations?: number;
+    hasBooking?: boolean;
+    hasContactForm?: boolean;
+    hasLocalBusinessData?: boolean;
+  };
   const comparison = await researchCompetitors(
     {
       name: audit.business_name,
       category: bi.identity.industry?.value,
-      // The prospect's own measurements, from the same crawler the
-      // competitors go through, so each comparison row is like-for-like.
-      // Lighthouse is disabled here for both sides.
-      a11yViolations: prospectHome?.pages[0]?.a11y?.reduce((n, v) => n + v.nodes, 0),
-      hasBooking: prospectExtracted?.forms.hasBooking,
-      hasContactForm: prospectExtracted?.forms.hasContactForm,
-      hasStructuredData: prospectExtracted ? validateStructuredData(prospectExtracted.jsonLd.raw, {}).hasLocalBusiness : undefined,
+      a11yViolations: pm.a11yViolations,
+      hasBooking: pm.hasBooking,
+      hasContactForm: pm.hasContactForm,
+      hasStructuredData: pm.hasLocalBusinessData,
       pagesCrawled: home?.pagesCrawled,
     } as never,
     candidates,
