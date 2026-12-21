@@ -4,7 +4,7 @@ import type { Db } from "../src/lib/db/driver";
 import { AuditRepository } from "../src/lib/db/repository";
 import { migrate } from "../scripts/lib/migrate";
 import { Coordinator } from "../src/coordinator/worker";
-import { STAGES, stageAssessSpecialists } from "../src/coordinator/pipeline";
+import { STAGES, stageAssessSpecialists, effectiveIndustry } from "../src/coordinator/pipeline";
 import type { AiProvider, AiRequest, AiResponse } from "../src/ai/provider";
 
 /**
@@ -246,5 +246,16 @@ describe("specialist execution", () => {
     // Second run: the completed web assessment is reused, never re-requested.
     await stageAssessSpecialists({ audit, repo, ai, log: () => {} });
     expect(webCalls).toBe(1);
+  });
+});
+
+describe("effectiveIndustry", () => {
+  const bi = (over: Record<string, unknown> = {}) => ({ identity: { name: { value: "X", confidence: "stated" }, locations: [] }, ...over }) as never;
+  it("prefers the stated industry, then the BI value, then the website-text guess", () => {
+    expect(effectiveIndustry({ industry: "Plumbing" }, bi({ identity: { name: { value: "X", confidence: "stated" }, locations: [], industry: { value: "Dental clinic", confidence: "inferred" } } }))).toBe("Plumbing");
+    expect(effectiveIndustry({}, bi({ identity: { name: { value: "X", confidence: "stated" }, locations: [], industry: { value: "Dental clinic", confidence: "inferred" } } }))).toBe("Dental clinic");
+    // Before bi_build runs, the trade still comes from the crawled text.
+    expect(effectiveIndustry({}, bi({ website: { title: "Nundah Family Dentists", textContent: "your dentist in Nundah" } }))).toBe("Dental clinic");
+    expect(effectiveIndustry({}, bi())).toBeUndefined();
   });
 });
