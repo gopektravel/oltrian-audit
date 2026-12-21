@@ -338,6 +338,19 @@ export function guessIndustry(text: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The trade used to filter nearby businesses, available even before bi_build
+ * runs: an explicitly stated industry wins, then one already in the BI, then
+ * the same website-text guess bi_build would make. Without this, geo and the
+ * competitor survey ran with no trade and accepted every nearby business.
+ */
+export function effectiveIndustry(audit: { industry?: string | null }, bi: BusinessIntelligence): string | undefined {
+  if (audit.industry) return audit.industry;
+  if (bi.identity.industry?.value) return bi.identity.industry.value;
+  const text = `${bi.website?.title ?? ""} ${bi.website?.description ?? ""} ${bi.website?.textContent ?? ""}`.toLowerCase();
+  return guessIndustry(text);
+}
+
 export function guessBusinessModel(text: string, bi: BusinessIntelligence): string {
   if (bi.website?.technologies?.some((t) => ["Shopify", "WooCommerce"].includes(t.name))) return "ecommerce";
   if (/cart|checkout|shop online|add to bag/.test(text)) return "ecommerce";
@@ -351,7 +364,7 @@ async function stageResearchGeo(ctx: PipelineContext): Promise<StageOutcome> {
   const { audit, repo } = ctx;
   const biRow = await repo.getBi(audit.id);
   const bi: BusinessIntelligence = biRow?.document ?? { identity: { name: { value: audit.business_name, confidence: "stated" }, locations: [] } };
-  const industry = audit.industry ?? bi.identity.industry?.value;
+  const industry = effectiveIndustry(audit, bi);
   const coords = (audit.metadata as { coordinates?: { lat: number; lng: number } }).coordinates;
   const outcome = await researchGeo(audit.business_name, audit.location ?? bi.identity.locations[0]?.value.city, industry, coords ? { coordinates: coords } : {});
   if (outcome.location && !bi.identity.locations.length) {
@@ -473,7 +486,7 @@ async function stageResearchCompetitors(ctx: PipelineContext): Promise<StageOutc
   const comparison = await researchCompetitors(
     {
       name: audit.business_name,
-      category: bi.identity.industry?.value,
+      category: effectiveIndustry(audit, bi),
       a11yViolations: pm.a11yViolations,
       hasBooking: pm.hasBooking,
       hasContactForm: pm.hasContactForm,

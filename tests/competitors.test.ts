@@ -18,6 +18,13 @@ describe("competitor comparability", () => {
     expect(isComparable({ name: "X", category: "dentist", prospectName: "Y", prospectCategory: "Dental clinic" })).toBe(true);
     expect(isComparable({ name: "X", category: "car_repair", prospectName: "Y", prospectCategory: "Dental clinic" })).toBe(false);
   });
+  it("rejects a competitor with no category when the prospect's trade is known", () => {
+    // Regression: a dentist's survey once included shower screens and pest
+    // control because an uncategorised OSM entry was accepted unconditionally.
+    expect(isComparable({ name: "X", prospectName: "Y", prospectCategory: "Dental clinic" })).toBe(false);
+    // Unknown prospect trade stays inclusive (nothing to filter on).
+    expect(isComparable({ name: "X", prospectName: "Y" })).toBe(true);
+  });
 });
 
 describe("comparison rows", () => {

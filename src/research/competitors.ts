@@ -49,6 +49,10 @@ export function isComparable(opts: { name: string; category?: string; distanceKm
   // A same-brand branch of the prospect's own chain is not a competitor.
   if (opts.brand && opts.prospectBrand && norm(opts.brand) === norm(opts.prospectBrand)) return false;
   if (opts.distanceKm !== undefined && opts.distanceKm > 25) return false;
+  // A known prospect trade always filters: without the competitor's OSM
+  // category there is no evidence it is comparable, and an unfiltered pool
+  // put pest control and shower screens in a dentist's competitor survey.
+  if (opts.prospectCategory && !opts.category) return false;
   if (!opts.prospectCategory || !opts.category) return true;
   const a = opts.prospectCategory.toLowerCase().split(/[;,/]/)[0].trim();
   const b = opts.category.toLowerCase().split(/[;,/]/)[0].trim();
