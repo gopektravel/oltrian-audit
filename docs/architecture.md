@@ -43,8 +43,13 @@
 
 ## Pipeline stages
 
-`research_website -> research_places -> bi_build -> questions -> await_answers
+`research_places -> research_website -> research_journeys -> research_geo
+-> research_performance -> research_competitors -> bi_build -> questions -> await_answers
 -> assess_specialists -> synthesis -> review -> finance -> report -> commercial -> finalize`
+
+(The order is `STAGES` in `src/coordinator/pipeline.ts`.) The website stage also runs the
+bounded adaptive second pass when the measured content inventory has a gap, and the
+competitor stage only accepts nearby businesses of the prospect's own trade.
 
 Every stage run is recorded in `audit_stage_runs` (attempt, status, stats, error).
 A restarted coordinator skips completed stages and resumes the rest - no repeated
