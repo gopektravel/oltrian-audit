@@ -524,6 +524,11 @@ export function CustomerReportView({ report, mode = "shared" }: { report: Custom
               <div key={e.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-[12.5px]">
                 <span className="text-charcoal">{e.claim}</span>
                 <ConfidenceBadge confidence={e.confidence} />
+                {e.reliability && (
+                  <span className="font-mono text-[10px] text-muted" title={e.reliability.reason}>
+                    {e.reliability.level} {e.reliability.score.toFixed(1)}
+                  </span>
+                )}
                 {e.sourceUrl && (
                   <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="ml-auto max-w-[38%] truncate font-mono text-[10px] text-leaf-ink hover:underline">
                     {e.sourceUrl.replace(/^https?:\/\//, "")}

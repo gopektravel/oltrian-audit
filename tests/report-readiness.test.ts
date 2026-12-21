@@ -126,6 +126,20 @@ describe("buildReport headline readiness", () => {
   });
 });
 
+describe("buildReport evidence reliability", () => {
+  it("labels each evidence row with its source reliability", () => {
+    const args = argsWith(ALL.map((id) => assessment(id)));
+    args.evidence = [
+      { id: "e1", claim: "Google listing found", source_url: "https://maps.google.com/x", confidence: "verified", collector: "places", observed_at: "2026-12-21T00:00:00Z" },
+      { id: "e2", claim: "Review signals: LocalBusiness 4.8 self-reported on its own site", source_url: "https://example.org", confidence: "verified", collector: "reviews", observed_at: "2026-12-21T00:00:00Z" },
+    ] as never;
+    const doc = buildReport(args);
+    const [places, reviews] = doc.evidence;
+    expect(places!.reliability).toMatchObject({ level: "independent", score: 1 });
+    expect(reviews!.reliability!.score).toBeLessThan(places!.reliability!.score);
+  });
+});
+
 describe("evaluateReport specialist completeness", () => {
   const docWith = (specialists: Record<string, unknown>) =>
     ({
