@@ -21,8 +21,10 @@ export async function register(): Promise<void> {
   // On a stop request: claim nothing new, let the running job finish, close the
   // database, then exit. A second signal exits immediately.
   let shuttingDown = false;
+  // Registered dynamically: the edge-runtime analyzer rejects process.exit statically.
+  const exit = (process as unknown as { exit?: (code: number) => void }).exit;
   const shutdown = async (signal: string) => {
-    if (shuttingDown) process.exit(1);
+    if (shuttingDown) exit?.call(process, 1);
     shuttingDown = true;
     console.log(`[dev-coordinator] ${signal}: finishing the running job, then closing the database`);
     coordinator.stop();
@@ -34,7 +36,7 @@ export async function register(): Promise<void> {
     } catch (e) {
       console.error(`[dev-coordinator] database close failed: ${(e as Error).message}`);
     }
-    process.exit(0);
+    exit?.call(process, 0);
   };
   // Registered dynamically: the edge-runtime analyzer rejects process.on
   // statically, even inside this Node-only branch.
