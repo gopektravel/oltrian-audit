@@ -7,6 +7,7 @@ import { SPECIALISTS } from "../domain/types";
 import type { BusinessIntelligence, FinancialInputs, ScenarioResult, SpecialistAssessment, SpecialistId } from "../domain/types";
 import type { Synthesis, Review } from "../ai/analysts";
 import type { FindingRow } from "../lib/db/repository";
+import { rateSource } from "../research/reliability";
 
 export const REPORT_SCHEMA_VERSION = 2;
 
@@ -97,7 +98,7 @@ export interface ReportDocument {
   questions: { key: string; question: string; state: string; answer?: unknown }[];
   swot: { strengths: string[]; weaknesses: string[]; opportunities: string[]; threats: string[] };
   roadmap: { phase: string; horizon: string; actions: string[] }[];
-  evidence: { id: string; claim: string; sourceUrl?: string; confidence: string; collector: string; observedAt: string }[];
+  evidence: { id: string; claim: string; sourceUrl?: string; confidence: string; collector: string; observedAt: string; reliability?: { level: string; score: number; reason: string } }[];
   /** Optional: AI-proposed messaging rewrites (from the messaging rewrite pass). */
   messaging?: { summary: string; rewrites: { where: string; current: string; proposed: string; why: string }[]; clarify: string[]; unknowns: string[] };
   limitations: string[];
@@ -326,7 +327,7 @@ export function buildReport(args: BuildReportArgs): ReportDocument {
       threats,
     },
     roadmap: args.synthesis.sequencing,
-    evidence: args.evidence.map((e) => ({ id: e.id, claim: e.claim, sourceUrl: e.source_url ?? undefined, confidence: e.confidence, collector: e.collector, observedAt: e.observed_at })),
+    evidence: args.evidence.map((e) => ({ id: e.id, claim: e.claim, sourceUrl: e.source_url ?? undefined, confidence: e.confidence, collector: e.collector, observedAt: e.observed_at, reliability: rateSource(e.collector, e.claim) })),
     limitations,
     review: {
       verdict: args.review.verdict,
