@@ -52,6 +52,13 @@ Re-measured 2026-12-20 (5 stored reports, after the report-quality and research 
 The three real Australian audits scored 0.96 (Plumb Well Solutions, plumbing), 0.96
 (Nundah Family Dentists, dental) and 0.86 (CUSTOM Electrics, electrical); the lowest one
 has no OSM-derived market section because Overpass had no nearby businesses for it.
-Every report still scores specificity 1.0 (0 generic recommendations). The remaining
-bottleneck is evidence volume per audit (7-9 evidence rows) - the free-model research
-budget and the missing Places/search keys, not recommendation quality.
+Every report still scores specificity 1.0 (0 generic recommendations).
+
+Re-measured 2026-12-21 (2 audits run with the per-page evidence, consistency, review-signal
+and competitor fixes, isolated store): **Nundah Family Dentists 24 evidence rows across 11
+collectors (2 cross-page contradictions: phone number, 24/7 vs listed hours)** and
+**Bob Pearson Electrical 9 rows across 8 collectors (0 contradictions - a consistent site)**.
+Baselines for the same kind of businesses were 7-9 rows, so the research work roughly
+tripled the evidence on the richer site. The remaining bottleneck is the free-model research
+budget and the missing Places/search keys, which leave the Google listing, Maps data and
+search rank unverified (reports label them unknown).
