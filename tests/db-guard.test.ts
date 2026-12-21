@@ -9,8 +9,10 @@ const children: ChildProcess[] = [];
 const tempDirs: string[] = [];
 
 function tempDir(): string {
-  const root = existsSync("/tmp/opencode") ? "/tmp/opencode" : tmpdir();
-  const dir = mkdtempSync(path.join(root, "audit-db-guard-"));
+  // os.tmpdir() only: /tmp/opencode is pruned by cleanup processes on this
+  // host, and a temp dir vanishing mid-test makes the spawned process's cwd
+  // unreadable in /proc, which looks like a detection failure.
+  const dir = mkdtempSync(path.join(tmpdir(), "audit-db-guard-"));
   tempDirs.push(dir);
   return dir;
 }
@@ -36,7 +38,9 @@ async function fakeDevServer(cwd: string, env: NodeJS.ProcessEnv, args: string[]
   children.push(child);
   const pid = child.pid;
   if (!pid) throw new Error("failed to spawn fake dev server");
-  for (let i = 0; i < 100; i++) {
+  // 2 s was not enough on a fully loaded machine (25 parallel workers):
+  // the child may not be scheduled before the window elapses.
+  for (let i = 0; i < 500; i++) {
     try {
       const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
       const cwdMatches = existsSync(`/proc/${pid}/environ`);
