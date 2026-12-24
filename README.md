@@ -10,7 +10,7 @@ Requires Node.js 22+, Postgres or the embedded PGlite database, and an AI backen
 
 ```bash
 npm install
-cp env.example .env.local   # set DATABASE_URL, AUDIT_OPERATOR_TOKEN, AI provider
+cp env.example .env.local   # set DATABASE_URL, AUDIT_OPERATOR_TOKEN or main-app SSO, AI provider
 npm run dev                # http://localhost:3300
 npm test                   # vitest
 bash scripts/ci.sh         # typecheck, tests, schema check, build
