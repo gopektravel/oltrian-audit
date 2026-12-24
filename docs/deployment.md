@@ -27,6 +27,11 @@ Health: `web` has an HTTP healthcheck; the coordinator logs each claimed job.
 See `env.example`. Nothing external is required to run: missing Google Places
 or search API keys simply mark those research modules as unavailable.
 
+For main-app single sign-on (app.oltrian.com), set `OLTRIAN_DEV_SESSION_SECRET`
+to the same value as the main OLTRIAN app and optionally restrict access with
+`AUDIT_OPERATOR_EMAILS` (defaults to `jesse@oltrian.com`). Without SSO, use the
+local `AUDIT_OPERATOR_TOKEN` login.
+
 ## Backup and recovery
 
 - Production data lives in Supabase (managed backups). Additionally
